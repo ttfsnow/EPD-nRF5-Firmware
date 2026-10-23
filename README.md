@@ -9,6 +9,7 @@
 - 支持自定义引脚映射、休眠唤醒、蓝牙 OTA 升级
 
 ![](docs/images/3.jpg)
+![](docs/images/0.png)
 
 ---
 
