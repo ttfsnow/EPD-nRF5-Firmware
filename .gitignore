@@ -90,4 +90,4 @@ _build/
 !tools/*.bat
 RTE_Components.h
 EventRecorderStub.scvd
-JLinkLog.txt
+JLinkLog.txt*.log
