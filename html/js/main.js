@@ -379,7 +379,7 @@ async function slotUpload() {
   const mode = document.getElementById('ditherMode').value;
   const drv = document.getElementById('epddriver').value;
   if (mode !== 'threeColor' || !['17', '18'].includes(drv)) {
-    alert('槽位功能仅支持 1bpp 三色横屏方案（E2/E3）');
+    alert('槽位功能仅支持 SSD1680 三色横屏型号（0x17/0x18）');
     return;
   }
 

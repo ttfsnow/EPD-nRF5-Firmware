@@ -150,15 +150,15 @@ typedef enum {
     UC8179_583_BW = 0x11,
     // JD79668 128x250 (2.13寸) Black/White/Red, 盒马/阿里三色价签 (nRF52811)
     // RAM 宽度 128 (可见 122), 数据为 2bpp 打包, 时序同 JD79668
-    JD79668_213_BWR = 0x12,
+    JD79668_213_FALLBACK = 0x12,
     // 以下为 2.13寸 128x250 三色的候选初始化方案, 用于实测挑选(初始化命令取自商用固件)
-    JD79668_213_BWR_MINI = 0x13,  // 最简: PSR=0F 29 / CDI=37 / E9=01
-    JD79668_213_BWR_FULL = 0x14,  // 4D / PSR / CDI / PWR / PFS / BTST(7B) / TCON / PLL / E7 / E3 / B4 / B5 / E9
-    JD79668_213_BWR_ALT = 0x15,   // 4D / PSR=0F 09 / CDI / PWR(6B) / PFS / BTST(7B) / TSE / TCON / PLL / GSST / E7 / E3 / E0 / B4 / B5 / E9
+    JD79668_213_MINI = 0x13,  // 最简: PSR=0F 29 / CDI=37 / E9=01
+    JD79668_213_FULL = 0x14,  // 4D / PSR / CDI / PWR / PFS / BTST(7B) / TCON / PLL / E7 / E3 / B4 / B5 / E9
+    JD79668_213_ALT = 0x15,   // 4D / PSR=0F 09 / CDI / PWR(6B) / PFS / BTST(7B) / TSE / TCON / PLL / GSST / E7 / E3 / E0 / B4 / B5 / E9
     // SSD1680/SSD1675 128x250 (2.13寸) Black/White/Red, 1bpp 双 RAM 方案(若非 UC81xx 系列则用这个)
-    SSD1680_213_BWR = 0x16,       // 不旋转(基线, 与最早验证通过的版本一致)
-    SSD1680_213_BWR_R90 = 0x17,   // 横屏: 顺时针 90°
-    SSD1680_213_BWR_R270 = 0x18,  // 横屏: 逆时针 90°
+    SSD1680_213_PORTRAIT = 0x16,       // 不旋转(基线, 与最早验证通过的版本一致)
+    SSD1680_213_LANDSCAPE_CW = 0x17,   // 横屏: 顺时针 90°
+    SSD1680_213_LANDSCAPE_CCW = 0x18,  // 横屏: 逆时针 90°
 } epd_model_id_t;
 
 struct epd_driver;

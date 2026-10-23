@@ -180,7 +180,7 @@ function applyRecommended() {
   updateDitcherOptions();   // 同步画布与颜色模式（main.js）
   applyDither();
   setDriver();              // 写入板子（main.js）
-  addLog('已应用推荐配置：2.13 寸三色 · 方案E3 横屏');
+  addLog('已应用推荐配置：2.13 寸三色 · SSD1680 横屏逆时针');
 }
 
 async function sysReset() {

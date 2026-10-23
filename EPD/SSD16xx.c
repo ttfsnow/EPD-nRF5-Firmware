@@ -124,11 +124,12 @@ const epd_model_t epd_ssd1619_420_bwr = {SSD1619_420_BWR, COLOR_BWR, &epd_drv_ss
 // SSD1619 400x300 Black/White
 const epd_model_t epd_ssd1619_420_bw = {SSD1619_420_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1619, 400, 300};
 // SSD1680/SSD1675 128x250 (2.13寸) Black/White/Red, 1bpp 双 RAM 方案
-const epd_model_t epd_ssd1680_213_bwr = {SSD1680_213_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
+// 注: SSD1680 命令兼容, 驱动复用 SSD1619 (DRV_IC_SSD1619)
+const epd_model_t epd_ssd1680_213_portrait = {SSD1680_213_PORTRAIT, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
 // 同上, 横屏(顺时针 90°)
-const epd_model_t epd_ssd1680_213_bwr_r90 = {SSD1680_213_BWR_R90, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
+const epd_model_t epd_ssd1680_213_landscape_cw = {SSD1680_213_LANDSCAPE_CW, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
 // 同上, 横屏(逆时针 90°)
-const epd_model_t epd_ssd1680_213_bwr_r270 = {SSD1680_213_BWR_R270, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
+const epd_model_t epd_ssd1680_213_landscape_ccw = {SSD1680_213_LANDSCAPE_CCW, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
 // SSD1677 880x528 Black/White/Red
 const epd_model_t epd_ssd1677_750_bwr = {SSD1677_750_HD_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1677, 880, 528};
 // SSD1677 880x528 Black/White
