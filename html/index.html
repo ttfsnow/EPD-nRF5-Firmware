@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#4f46e5">
+	<title>墨水屏助手</title>
+	<link rel="shortcut icon" type="image/png" href="favicon.png">
+	<link rel="apple-touch-icon" href="favicon-180.png">
+	<link rel="stylesheet" href="css/main.css?v=20261022c">
+</head>
+
+<body>
+	<div class="app">
+		<!-- 顶栏 -->
+		<header class="topbar">
+			<div class="brand">
+				<span class="logo">◧</span>
+				<span class="brand-name">墨水屏助手</span>
+				<span class="ver-tag" id="fwVersionTag">未连接</span>
+			</div>
+			<div class="top-actions">
+				<button id="connectbutton" type="button" class="btn primary" onclick="preConnect()">连接设备</button>
+				<button id="reconnectbutton" type="button" class="btn ghost" onclick="reConnect()">重连</button>
+				<button id="themeToggle" type="button" class="btn ghost icon" title="切换深色 / 浅色">🌙</button>
+			</div>
+		</header>
+
+		<main class="layout">
+			<!-- 左侧：设备与快捷操作 -->
+			<aside class="sidebar">
+				<section class="card">
+					<div class="card-head">
+						<h2>设备</h2>
+						<span class="chip" id="connChip">未连接</span>
+					</div>
+					<dl class="kv">
+						<div><dt>名称</dt>
+							<dd id="devName">—</dd>
+						</div>
+						<div><dt>型号</dt>
+							<dd id="devModel">—</dd>
+						</div>
+						<div><dt>固件</dt>
+							<dd id="devVersion">—</dd>
+						</div>
+						<div><dt>MTU</dt>
+							<dd id="devMtu">—</dd>
+						</div>
+						<div><dt>电量</dt>
+							<dd id="devBattery">—</dd>
+						</div>
+					</dl>
+					<div class="quick">
+						<button id="calendarmodebutton" type="button" class="btn primary block" onclick="syncTime(1)">显示日历</button>
+						<div class="row">
+							<button id="clockmodebutton" type="button" class="btn" onclick="syncTime(2)">时钟模式</button>
+							<button id="clearscreenbutton" type="button" class="btn" onclick="clearScreen()">清除屏幕</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="card hint">
+					<h3>快速上手</h3>
+					<ol>
+						<li>点右上角「连接设备」</li>
+						<li>到「设备 → 屏幕型号」选你的屏，点「应用」</li>
+						<li>回这里点「显示日历」，或到「内容」页发图 / 发清单</li>
+					</ol>
+					<p class="muted">型号只写进板子一次，掉电不丢。</p>
+				</section>
+			</aside>
+
+			<!-- 右侧：主工作区 -->
+			<section class="main">
+				<nav class="tabs" id="tabs">
+					<button type="button" class="tab active" data-tab="content">内容</button>
+					<button type="button" class="tab" data-tab="display">显示</button>
+					<button type="button" class="tab" data-tab="device">设备</button>
+				</nav>
+
+				<!-- ============ 内容 ============ -->
+				<div class="tabpane active" data-pane="content">
+					<div class="segmented" id="contentTabs">
+						<button type="button" class="seg active" data-sub="picture">图片</button>
+						<button type="button" class="seg" data-sub="list">待办 / 课表</button>
+						<button type="button" class="seg" data-sub="price">价签</button>
+					</div>
+
+					<!-- 图片 -->
+					<div class="subpane active" data-subpane="picture">
+						<section class="card">
+							<div class="card-head">
+								<h2>图片与画布</h2>
+								<span class="muted" id="canvasInfo">400 × 300</span>
+							</div>
+
+							<div class="grid-2">
+								<label class="field">
+									<span>画布尺寸</span>
+									<select id="canvasSize" onchange="updateCanvasSize()">
+										<option value="1.54_152_152">1.54 (152x152)</option>
+										<option value="1.54_200_200">1.54 (200x200)</option>
+										<option value="2.13_104_212">2.13 (104x212)</option>
+										<option value="2.13_122_250">2.13 (122x250)</option>
+										<option value="2.13_128_250">2.13 (128x250)</option>
+										<option value="2.13_250_122">2.13 (250x122, 横屏)</option>
+										<option value="2.66_152_296">2.66 (152x296)</option>
+										<option value="2.66_184_360">2.66 (184x360)</option>
+										<option value="2.9_128_296">2.9 (128x296)</option>
+										<option value="2.9_168_384">2.9 (168x384)</option>
+										<option value="3.5_184_384">3.5 (184x384)</option>
+										<option value="3.5_360_600">3.5 (360x600)</option>
+										<option value="3.7_240_416">3.7 (240x416)</option>
+										<option value="3.7_280_480">3.7 (280x480)</option>
+										<option value="3.97_800_480">3.97 (800x480)</option>
+										<option value="3.98_768_552">3.98 (768x552)</option>
+										<option value="4.2_400_300" selected>4.2 (400x300)</option>
+										<option value="5.79_792_272">5.79 (792x272)</option>
+										<option value="5.83_600_448">5.83 (600x448)</option>
+										<option value="5.83_648_480">5.83 (648x480)</option>
+										<option value="7.5_640_384">7.5 (640x384)</option>
+										<option value="7.5_800_480">7.5 (800x480)</option>
+										<option value="7.5_880_528">7.5 (880x528)</option>
+										<option value="10.2_960_640">10.2 (960x640)</option>
+										<option value="10.85_1360_480">10.85 (1360x480)</option>
+										<option value="11.6_960_640">11.6 (960x640)</option>
+										<option value="4.0E6_600_400">4.0E6 (600x400)</option>
+										<option value="7.3E6_800_480">7.3E6 (800x480)</option>
+									</select>
+								</label>
+
+								<label class="field">
+									<span>颜色模式</span>
+									<select id="ditherMode" onchange="applyDither()">
+										<option value="blackWhiteColor">双色(黑白)</option>
+										<option value="threeColor">三色(黑白红, 1bpp)</option>
+										<option value="threeColor2bpp">三色(黑白红, 2bpp)</option>
+										<option value="fourColor">四色(黑白红黄)</option>
+										<option value="sixColor">六色(黑白红黄蓝绿)</option>
+									</select>
+								</label>
+
+								<label class="field">
+									<span>抖动算法</span>
+									<select id="ditherAlg" onchange="applyDither()">
+										<option value="floydSteinberg">Floyd-Steinberg</option>
+										<option value="atkinson">Atkinson</option>
+										<option value="bayer">Bayer</option>
+										<option value="stucki">Stucki</option>
+										<option value="jarvis">Jarvis-Judice-Ninke</option>
+										<option value="none">无抖动</option>
+									</select>
+								</label>
+
+								<label class="field">
+									<span>抖动强度 <b id="ditherStrengthValue">1.0</b></span>
+									<input type="range" min="0" max="5" step="0.1" value="1.0" id="ditherStrength">
+								</label>
+
+								<label class="field">
+									<span>对比度 <b id="ditherContrastValue">1.2</b></span>
+									<input type="range" min="0.5" max="2" step="0.1" value="1.2" id="ditherContrast">
+								</label>
+
+								<label class="field">
+									<span>图片</span>
+									<input type="file" id="imageFile" accept=".png,.jpg,.bmp,.webp,.jpeg" onchange="updateImage()">
+								</label>
+							</div>
+						</section>
+
+						<section class="card canvas-card">
+							<div class="canvas-container">
+								<canvas id="canvas" width="400" height="300"></canvas>
+							</div>
+
+							<div class="toolbar">
+								<div class="tool-group">
+									<button id="brush-mode" type="button" title="画笔" class="tool-btn">✏️</button>
+									<button id="eraser-mode" type="button" title="橡皮擦" class="tool-btn">🧽</button>
+									<button id="text-mode" type="button" title="添加文字" class="tool-btn">T</button>
+									<button id="undo-btn" type="button" title="撤销 (Ctrl+Z)" class="tool-btn hide">↶</button>
+									<button id="redo-btn" type="button" title="重做 (Ctrl+Y)" class="tool-btn hide">↷</button>
+								</div>
+								<div class="tool-group">
+									<label class="mini">颜色
+										<select id="brush-color">
+											<option value="#000000">黑色</option>
+											<option value="#FF0000">红色</option>
+											<option value="#FFFF00">黄色</option>
+											<option value="#00FF00">绿色</option>
+											<option value="#0000FF">蓝色</option>
+											<option value="#FFFFFF">白色</option>
+										</select>
+									</label>
+									<label class="mini">粗细
+										<input type="number" id="brush-size" value="2" min="1" max="100">
+									</label>
+								</div>
+								<div class="tool-group">
+									<label class="mini">字体
+										<select id="font-family">
+											<option value="Arial">Arial</option>
+											<option value="sans-serif">Sans-serif</option>
+											<option value="monospace">Monospace</option>
+											<option value="SimSun">宋体</option>
+											<option value="SimHei">黑体</option>
+											<option value="Microsoft Yahei">微软雅黑</option>
+											<option value="Microsoft JhengHei">微软正黑体</option>
+											<option value="KaiTi">楷体</option>
+											<option value="NSimSun">新宋体</option>
+											<option value="FangSong">仿宋</option>
+											<option value="YouYuan">幼圆</option>
+											<option value="LiSu">隶书</option>
+											<option value="STHeiti">华文黑体</option>
+											<option value="STXihei">华文细黑</option>
+											<option value="STKaiti">华文楷体</option>
+											<option value="STSong">华文宋体</option>
+											<option value="STFangsong">华文仿宋</option>
+											<option value="STZhongsong">华文中宋</option>
+											<option value="STHupo">华文琥珀</option>
+											<option value="STXinwei">华文新魏</option>
+											<option value="STLiti">华文隶书</option>
+											<option value="STXingkai">华文行楷</option>
+											<option value="FZShuTi">方正舒体</option>
+											<option value="FZYaoti">方正姚体</option>
+											<option value="PingFang SC">苹方</option>
+											<option value="Source Han Sans CN">思源黑体</option>
+											<option value="Source Han Serif SC">思源宋体</option>
+											<option value="WenQuanYi Micro Hei">文泉驿微米黑</option>
+										</select>
+									</label>
+									<label class="mini">字号
+										<input type="number" id="font-size" value="16" min="1" max="100">
+									</label>
+									<input type="text" id="text-input" class="text-input" placeholder="输入文字">
+									<button id="text-bold" type="button" class="tool-btn" title="粗体">B</button>
+									<button id="text-italic" type="button" class="tool-btn" title="斜体">I</button>
+									<button id="add-text-btn" type="button" class="btn small">放置文字</button>
+								</div>
+								<div class="tool-group">
+									<button id="crop-zoom-in" type="button" class="tool-btn" title="放大">＋</button>
+									<button id="crop-zoom-out" type="button" class="tool-btn" title="缩小">－</button>
+									<button id="crop-move-left" type="button" class="tool-btn" title="左移">⇦</button>
+									<button id="crop-move-up" type="button" class="tool-btn" title="上移">⇧</button>
+									<button id="crop-move-down" type="button" class="tool-btn" title="下移">⇩</button>
+									<button id="crop-move-right" type="button" class="tool-btn" title="右移">⇨</button>
+								</div>
+							</div>
+
+							<div class="canvas-actions">
+								<button type="button" class="btn ghost" onclick="rotateCanvas()">旋转画布</button>
+								<button type="button" class="btn ghost" onclick="clearCanvas()">清空画布</button>
+								<button type="button" class="btn ghost" onclick="downloadDataArray()">导出数组</button>
+								<button id="sendimgbutton" type="button" class="btn primary" onclick="sendimg()">发送到设备</button>
+							</div>
+
+							<div class="status-bar">
+								<span class="status-label">状态</span>
+								<span id="status"></span>
+							</div>
+							<div class="progress"><i id="sendProgress"></i></div>
+						</section>
+
+						<section class="card">
+							<div class="card-head">
+								<h2>图片轮播</h2>
+								<span class="muted">由上位机在线推送</span>
+							</div>
+							<div class="grid-2">
+								<label class="field">
+									<span>图片（可多选）</span>
+									<input type="file" id="slideFiles" accept="image/*" multiple onchange="Slides.pick(event)">
+								</label>
+								<label class="field">
+									<span>间隔（秒）</span>
+									<input type="number" id="slideInterval" value="30" min="5" max="3600">
+								</label>
+							</div>
+							<div class="row wrap" id="slideList">未选择图片</div>
+							<div class="row end">
+								<button id="slideStart" type="button" class="btn primary" onclick="Slides.start()">开始轮播</button>
+								<button id="slideStop" type="button" class="btn" onclick="Slides.stop()" disabled>停止</button>
+							</div>
+							<p class="muted">在线轮播需要保持蓝牙连接，适合临时演示。</p>
+						</section>
+
+						<section class="card">
+							<div class="card-head">
+								<h2>槽位轮播（存进设备）</h2>
+								<span class="muted">8 个槽位 · 断开蓝牙后设备自己轮播</span>
+							</div>
+							<div class="row wrap">
+								<button type="button" class="btn ghost" onclick="slotScan()">检测 Flash</button>
+								<span id="flashState" class="muted">未检测（首次使用请先检测）</span>
+							</div>
+							<div class="grid-2">
+								<label class="field">
+									<span>槽位</span>
+									<select id="slotIndex">
+										<option value="1">槽位 1</option>
+										<option value="2">槽位 2</option>
+										<option value="3">槽位 3</option>
+										<option value="4">槽位 4</option>
+										<option value="5">槽位 5</option>
+										<option value="6">槽位 6</option>
+										<option value="7">槽位 7</option>
+										<option value="8">槽位 8</option>
+									</select>
+								</label>
+								<div class="field">
+									<span>把当前画布写入该槽位</span>
+									<button type="button" class="btn" onclick="slotUpload()">写入槽位</button>
+								</div>
+							</div>
+							<div class="field">
+								<span>参与轮播的槽位</span>
+								<div class="row wrap" id="slotChecks"></div>
+							</div>
+							<div class="grid-2">
+								<label class="field">
+									<span>间隔（秒）</span>
+									<input type="number" id="slotInterval" value="600" min="10" max="86400">
+								</label>
+								<div class="field">
+									<span>操作</span>
+									<div class="row wrap">
+										<button type="button" class="btn primary" onclick="slotCarousel(1)">启动轮播</button>
+										<button type="button" class="btn" onclick="slotCarousel(0)">停止</button>
+										<button type="button" class="btn ghost" onclick="slotShow()">立即显示</button>
+									</div>
+								</div>
+							</div>
+							<p class="muted">烧录新固件后先点「检测 Flash」自动识别引脚；轮播只在断开蓝牙后运行，避免和传图抢 Flash。</p>
+						</section>
+					</div>
+
+					<!-- 待办 / 课表 -->
+					<div class="subpane" data-subpane="list">
+						<section class="card">
+							<div class="card-head">
+								<h2>待办 / 课程表</h2>
+								<span class="muted">存在设备里，掉电不丢</span>
+							</div>
+							<div class="grid-2">
+								<label class="field">
+									<span>类型</span>
+									<select id="listType">
+										<option value="todo">待办事项</option>
+										<option value="timetable">课程表</option>
+									</select>
+								</label>
+								<div class="field">
+									<span>示例</span>
+									<div class="row">
+										<button type="button" class="btn ghost" onclick="listInsertTemplate('todo')">待办示例</button>
+										<button type="button" class="btn ghost" onclick="listInsertTemplate('timetable')">课表示例</button>
+									</div>
+								</div>
+							</div>
+							<div class="field">
+								<span>内容（屏幕显示前 6 行，最多 10 行）</span>
+								<div class="list-rows" id="listRows"></div>
+								<div class="row" style="margin-top:8px">
+									<button type="button" class="btn ghost small" onclick="listAddRow()">＋ 添加一行</button>
+									<button type="button" class="btn ghost small" onclick="listClearRows()">清空</button>
+								</div>
+							</div>
+							<div class="row end">
+								<button type="button" class="btn primary" onclick="sendList()">发送并显示</button>
+							</div>
+							<p class="muted">时间为可选（如 09:00 或 周一）；勾选“完”的行会以红色显示在屏幕上。</p>
+						</section>
+					</div>
+
+					<!-- 价签 -->
+					<div class="subpane" data-subpane="price">
+						<section class="card">
+							<div class="card-head">
+								<h2>价签模板</h2>
+								<span class="muted">生成到画布后发送</span>
+							</div>
+							<div class="grid-2">
+								<label class="field">
+									<span>商品名称</span>
+									<input id="ptName" type="text" placeholder="云南褚橙">
+								</label>
+								<label class="field">
+									<span>规格 / 产地</span>
+									<input id="ptSpec" type="text" placeholder="5kg / 云南玉溪">
+								</label>
+								<label class="field">
+									<span>售价</span>
+									<input id="ptPrice" type="text" placeholder="29.9">
+								</label>
+								<label class="field">
+									<span>原价（可选）</span>
+									<input id="ptOrig" type="text" placeholder="39.9">
+								</label>
+								<label class="field">
+									<span>单位</span>
+									<input id="ptUnit" type="text" placeholder="元/箱">
+								</label>
+								<label class="field">
+									<span>条码内容（Code39，大写字母/数字）</span>
+									<input id="ptSku" type="text" placeholder="SKU12345">
+								</label>
+								<label class="field span-2">
+									<span>备注（可选）</span>
+									<input id="ptNote" type="text" placeholder="会员价 / 限时特惠">
+								</label>
+							</div>
+							<div class="row end">
+								<button type="button" class="btn primary" onclick="renderPriceTag()">生成到画布</button>
+							</div>
+							<p class="muted">生成后会自动跳到「图片」页，点「发送到设备」即可。条码为 Code39，2.13 寸（250×122）像素有限，<b>建议 6 位以内</b>，否则条码过密扫不出来。</p>
+						</section>
+					</div>
+				</div>
+
+				<!-- ============ 显示 ============ -->
+				<div class="tabpane" data-pane="display">
+					<section class="card">
+						<div class="card-head">
+							<h2>显示内容</h2>
+							<span class="muted">内容由板子自己绘制并全刷</span>
+						</div>
+						<div class="grid-2">
+							<label class="field">
+								<span>每周起始日</span>
+								<select id="weekStart" onchange="setWeekStart(this.value)">
+									<option value="0">周日</option>
+									<option value="1">周一</option>
+									<option value="2">周二</option>
+									<option value="3">周三</option>
+									<option value="4">周四</option>
+									<option value="5">周五</option>
+									<option value="6">周六</option>
+								</select>
+							</label>
+						</div>
+						<div class="mode-cards">
+							<button type="button" class="mode-card" onclick="syncTime(1)">
+								<span class="mode-icon">🗓</span>
+								<span class="mode-title">日历模式</span>
+								<span class="mode-desc">月历 + 农历 + 节气，每天 0 点自动刷新</span>
+							</button>
+							<button type="button" class="mode-card" onclick="syncTime(2)">
+								<span class="mode-icon">⏰</span>
+								<span class="mode-title">时钟模式</span>
+								<span class="mode-desc">大号时间，每分钟刷新；全刷，可用于清残影</span>
+							</button>
+							<button type="button" class="mode-card" onclick="syncTime(3)">
+								<span class="mode-icon">✅</span>
+								<span class="mode-title">待办事项</span>
+								<span class="mode-desc">显示「内容 → 待办 / 课表」里保存的清单</span>
+							</button>
+							<button type="button" class="mode-card" onclick="syncTime(4)">
+								<span class="mode-icon">📚</span>
+								<span class="mode-title">课程表</span>
+								<span class="mode-desc">显示「内容 → 待办 / 课表」里保存的课程</span>
+							</button>
+						</div>
+						<p class="muted">切换模式会把当前时间同步到设备，屏幕刷新完成前请不要操作。</p>
+					</section>
+				</div>
+
+				<!-- ============ 设备 ============ -->
+				<div class="tabpane" data-pane="device">
+					<section class="card">
+						<div class="card-head">
+							<h2>屏幕型号</h2>
+							<span class="muted">写入板子后掉电不丢</span>
+						</div>
+						<div class="grid-2">
+							<label class="field span-2">
+								<span>驱动 / 型号</span>
+								<select id="epddriver" onchange="updateDitcherOptions()">
+									<optgroup label="2.13 寸 三色（盒马 / 阿里价签，SSD1680 1bpp）">
+										<option value="18" data-color="threeColor" data-size="2.13_250_122">方案E3 · 横屏（逆时针）★ 推荐</option>
+										<option value="17" data-color="threeColor" data-size="2.13_250_122">方案E2 · 横屏（顺时针）</option>
+										<option value="16" data-color="threeColor" data-size="2.13_128_250">方案E · 竖屏基线</option>
+									</optgroup>
+									<optgroup label="2.13 寸 三色（JD79668 兼容，2bpp，备选）">
+										<option value="12" data-color="threeColor2bpp" data-size="2.13_128_250">方案A · 4.2 四色同款时序</option>
+										<option value="13" data-color="threeColor2bpp" data-size="2.13_128_250">方案B · 最简初始化</option>
+										<option value="14" data-color="threeColor2bpp" data-size="2.13_128_250">方案C · 完整初始化</option>
+										<option value="15" data-color="threeColor2bpp" data-size="2.13_128_250">方案D · 备用初始化</option>
+									</optgroup>
+									<optgroup label="4.2 寸">
+										<option value="01" data-color="blackWhiteColor" data-size="4.2_400_300">4.2 黑白 (UC8176)</option>
+										<option value="03" data-color="threeColor" data-size="4.2_400_300">4.2 三色 (UC8176)</option>
+										<option value="04" data-color="blackWhiteColor" data-size="4.2_400_300">4.2 黑白 (SSD1619)</option>
+										<option value="02" data-color="threeColor" data-size="4.2_400_300">4.2 三色 (SSD1619)</option>
+										<option value="05" data-color="fourColor" data-size="4.2_400_300">4.2 四色 (JD79668)</option>
+									</optgroup>
+									<optgroup label="5.83 寸">
+										<option value="0f" data-color="blackWhiteColor" data-size="5.83_600_448">5.83 低分黑白 (UC8159)</option>
+										<option value="0e" data-color="threeColor" data-size="5.83_600_448">5.83 低分三色 (UC8159)</option>
+										<option value="11" data-color="blackWhiteColor" data-size="5.83_648_480">5.83 黑白 (UC8179)</option>
+										<option value="10" data-color="threeColor" data-size="5.83_648_480">5.83 三色 (UC8179)</option>
+										<option value="0d" data-color="fourColor" data-size="5.83_648_480">5.83 四色 (JD79665)</option>
+									</optgroup>
+									<optgroup label="7.5 寸">
+										<option value="06" data-color="blackWhiteColor" data-size="7.5_800_480">7.5 黑白 (UC8179)</option>
+										<option value="07" data-color="threeColor" data-size="7.5_800_480">7.5 三色 (UC8179)</option>
+										<option value="0c" data-color="fourColor" data-size="7.5_800_480">7.5 四色 (JD79665)</option>
+										<option value="08" data-color="blackWhiteColor" data-size="7.5_640_384">7.5 低分黑白 (UC8159)</option>
+										<option value="09" data-color="threeColor" data-size="7.5_640_384">7.5 低分三色 (UC8159)</option>
+										<option value="0a" data-color="blackWhiteColor" data-size="7.5_880_528">7.5 HD 黑白 (SSD1677)</option>
+										<option value="0b" data-color="threeColor" data-size="7.5_880_528">7.5 HD 三色 (SSD1677)</option>
+									</optgroup>
+								</select>
+							</label>
+
+							<label class="field span-2">
+								<span>引脚（16 进制，一般不用改）</span>
+								<input id="epdpins" type="text" placeholder="例如 1413060504030212">
+							</label>
+						</div>
+						<div class="row end">
+							<button type="button" class="btn ghost" onclick="applyRecommended()">一键推荐配置</button>
+							<button id="setDriverbutton" type="button" class="btn primary" onclick="setDriver()">应用型号 / 引脚</button>
+						</div>
+					</section>
+
+					<section class="card">
+						<div class="card-head">
+							<h2>传输</h2>
+							<span class="muted">影响传图速度与稳定性</span>
+						</div>
+						<div class="grid-2">
+							<label class="field">
+								<span>MTU</span>
+								<input type="number" id="mtusize" value="20" min="0" max="255">
+							</label>
+							<label class="field">
+								<span>应答间隔</span>
+								<input type="number" id="interleavedcount" value="50" min="0" max="500">
+							</label>
+						</div>
+					</section>
+
+					<section class="card">
+						<div class="card-head">
+							<h2>设备操作</h2>
+							<span class="muted">谨慎使用</span>
+						</div>
+						<div class="row wrap">
+							<button type="button" class="btn ghost" onclick="sysReset()">重启设备</button>
+							<button type="button" class="btn ghost" onclick="sysSleep()">进入休眠</button>
+							<button type="button" class="btn danger" onclick="cfgErase()">清除配置</button>
+						</div>
+					</section>
+
+					<details class="card">
+						<summary>
+							<h2>通信日志</h2>
+							<span class="muted">排错用</span>
+						</summary>
+						<div class="row end" style="margin:8px 0">
+							<button type="button" class="btn ghost small" onclick="clearLog()">清空</button>
+						</div>
+						<div class="log-container" id="log"></div>
+					</details>
+
+					<details class="card">
+						<summary>
+							<h2>高级：原始寄存器命令</h2>
+							<span class="muted">仅调试</span>
+						</summary>
+						<div class="row" style="margin-top:10px">
+							<input type="text" id="cmdTXT" placeholder="例如 000f29">
+							<button id="sendcmdbutton" type="button" class="btn ghost" onclick="sendcmd()">发送</button>
+						</div>
+						<p class="muted">直接写屏幕寄存器，写错可能白屏，重选型号可恢复。</p>
+					</details>
+				</div>
+			</section>
+		</main>
+
+		<footer class="footer">
+			<span>墨水屏助手 · 二次开发版</span>
+		</footer>
+	</div>
+
+	<script type="text/javascript" src="js/dithering.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/rle.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/paint.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/crop.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/main.js?v=20261022g"></script>
+	<script type="text/javascript" src="js/ui.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/features.js?v=20261022c"></script>
+</body>
+
+</html>
