@@ -80,10 +80,10 @@ static uint32_t rle_decompress_from(const uint8_t* src, uint32_t src_len, uint32
 // 2.13寸 三色 (JD79668/UC81xx 兼容, 单 RAM 2bpp) 的型号集合: GUI 需按 4c (2bpp) 方式渲染
 static bool epd_model_is_2bpp(epd_model_t* epd) {
     switch (epd->id) {
-        case JD79668_213_BWR:
-        case JD79668_213_BWR_MINI:
-        case JD79668_213_BWR_FULL:
-        case JD79668_213_BWR_ALT:
+        case JD79668_213_FALLBACK:
+        case JD79668_213_MINI:
+        case JD79668_213_FULL:
+        case JD79668_213_ALT:
             return true;
         default:
             return false;
@@ -93,9 +93,9 @@ static bool epd_model_is_2bpp(epd_model_t* epd) {
 // 面板物理竖装、实际横屏观看的型号: 返回 GFX_Rotate (0/1/2/3 = 0/90/180/270)
 static uint8_t epd_model_rotation(epd_model_t* epd) {
     switch (epd->id) {
-        case SSD1680_213_BWR_R270:
+        case SSD1680_213_LANDSCAPE_CCW:
             return 3;  // 270: 日历/图片按横屏排版, 写屏时自动转 90°
-        case SSD1680_213_BWR_R90:
+        case SSD1680_213_LANDSCAPE_CW:
             return 1;  // 90: 反方向(画面上下颠倒时改用它)
         default:
             return 0;  // 0x16: 不旋转, 与之前验证通过的版本行为一致

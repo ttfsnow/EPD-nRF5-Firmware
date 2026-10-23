@@ -331,13 +331,13 @@ extern epd_model_t epd_ssd1619_420_bw;
 extern epd_model_t epd_ssd1677_750_bwr;
 extern epd_model_t epd_ssd1677_750_bw;
 extern epd_model_t epd_jd79668_420_bwry;
-extern epd_model_t epd_jd79668_213_bwr;
-extern epd_model_t epd_jd79668_213_bwr_mini;
-extern epd_model_t epd_jd79668_213_bwr_full;
-extern epd_model_t epd_jd79668_213_bwr_alt;
-extern epd_model_t epd_ssd1680_213_bwr;
-extern epd_model_t epd_ssd1680_213_bwr_r90;
-extern epd_model_t epd_ssd1680_213_bwr_r270;
+extern epd_model_t epd_jd79668_213_fallback;
+extern epd_model_t epd_jd79668_213_mini;
+extern epd_model_t epd_jd79668_213_full;
+extern epd_model_t epd_jd79668_213_alt;
+extern epd_model_t epd_ssd1680_213_portrait;
+extern epd_model_t epd_ssd1680_213_landscape_cw;
+extern epd_model_t epd_ssd1680_213_landscape_ccw;
 extern epd_model_t epd_jd79665_750_bwry;
 extern epd_model_t epd_jd79665_583_bwry;
 
@@ -345,9 +345,9 @@ static epd_model_t* epd_models[] = {
     &epd_uc8176_420_bw,    &epd_uc8176_420_bwr,   &epd_uc8159_583_bw,   &epd_uc8159_583_bwr, &epd_uc8159_750_bw,
     &epd_uc8159_750_bwr,   &epd_uc8179_583_bw,    &epd_uc8179_583_bwr,  &epd_uc8179_750_bw,  &epd_uc8179_750_bwr,
     &epd_ssd1619_420_bwr,  &epd_ssd1619_420_bw,   &epd_ssd1677_750_bwr, &epd_ssd1677_750_bw, &epd_jd79668_420_bwry,
-    &epd_jd79668_213_bwr,  &epd_jd79665_750_bwry, &epd_jd79665_583_bwry,
-    &epd_jd79668_213_bwr_mini, &epd_jd79668_213_bwr_full, &epd_jd79668_213_bwr_alt, &epd_ssd1680_213_bwr,
-    &epd_ssd1680_213_bwr_r90,  &epd_ssd1680_213_bwr_r270,
+    &epd_jd79668_213_fallback,  &epd_jd79665_750_bwry, &epd_jd79665_583_bwry,
+    &epd_jd79668_213_mini, &epd_jd79668_213_full, &epd_jd79668_213_alt, &epd_ssd1680_213_portrait,
+    &epd_ssd1680_213_landscape_cw,  &epd_ssd1680_213_landscape_ccw,
 };
 
 epd_model_t* epd_init(epd_model_id_t id) {
