@@ -5,10 +5,10 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="theme-color" content="#4f46e5">
-	<title>墨水屏助手</title>
+	<title>TTF墨水屏助手</title>
 	<link rel="shortcut icon" type="image/png" href="favicon.png">
 	<link rel="apple-touch-icon" href="favicon-180.png">
-	<link rel="stylesheet" href="css/main.css?v=20261022c">
+	<link rel="stylesheet" href="css/main.css?v=20261023a">
 </head>
 
 <body>
@@ -17,7 +17,7 @@
 		<header class="topbar">
 			<div class="brand">
 				<span class="logo">◧</span>
-				<span class="brand-name">墨水屏助手</span>
+				<span class="brand-name">TTF墨水屏助手</span>
 				<span class="ver-tag" id="fwVersionTag">未连接</span>
 			</div>
 			<div class="top-actions">
@@ -69,6 +69,15 @@
 						<li>回这里点「显示日历」，或到「内容」页发图 / 发清单</li>
 					</ol>
 					<p class="muted">型号只写进板子一次，掉电不丢。</p>
+				</section>
+
+				<section class="card hint">
+					<h3>其他上位机</h3>
+					<div class="ext-links">
+						<a href="https://epdiy.cn/" target="_blank" rel="noopener">tsl0922 上位机 ↗</a>
+						<a href="https://epd.ttfde.top/dongshan/" target="_blank" rel="noopener">东山上位机 ↗</a>
+					</div>
+					<p class="muted">第三方网页上位机，同样通过蓝牙连接设备。</p>
 				</section>
 			</aside>
 
@@ -382,40 +391,53 @@
 								<h2>价签模板</h2>
 								<span class="muted">生成到画布后发送</span>
 							</div>
+							<div class="field">
+								<span>版式（空表单时展示示例数据，填写后实时预览；点击切换）</span>
+								<div class="pt-tpl-grid" id="ptTplGrid"></div>
+							</div>
 							<div class="grid-2">
-								<label class="field">
+								<label class="field" data-field="name">
 									<span>商品名称</span>
 									<input id="ptName" type="text" placeholder="云南褚橙">
 								</label>
-								<label class="field">
+								<label class="field" data-field="spec">
 									<span>规格 / 产地</span>
 									<input id="ptSpec" type="text" placeholder="5kg / 云南玉溪">
 								</label>
-								<label class="field">
+								<label class="field" data-field="price">
 									<span>售价</span>
 									<input id="ptPrice" type="text" placeholder="29.9">
 								</label>
-								<label class="field">
+								<label class="field" data-field="orig">
 									<span>原价（可选）</span>
 									<input id="ptOrig" type="text" placeholder="39.9">
 								</label>
-								<label class="field">
+								<label class="field" data-field="unit">
 									<span>单位</span>
 									<input id="ptUnit" type="text" placeholder="元/箱">
 								</label>
-								<label class="field">
+								<label class="field" data-field="sku">
 									<span>条码内容（Code39，大写字母/数字）</span>
 									<input id="ptSku" type="text" placeholder="SKU12345">
 								</label>
-								<label class="field span-2">
+								<label class="field" data-field="promo">
+									<span>促销语 / 角标文字</span>
+									<input id="ptPromo" type="text" placeholder="今日特价">
+								</label>
+								<label class="field" data-field="member">
+									<span>会员价（可选，主推价）</span>
+									<input id="ptMember" type="text" placeholder="19.9">
+								</label>
+								<label class="field span-2" data-field="note">
 									<span>备注（可选）</span>
 									<input id="ptNote" type="text" placeholder="会员价 / 限时特惠">
 								</label>
 							</div>
 							<div class="row end">
+								<button type="button" class="btn ghost" onclick="priceTagFillSample()">填入示例</button>
 								<button type="button" class="btn primary" onclick="renderPriceTag()">生成到画布</button>
 							</div>
-							<p class="muted">生成后会自动跳到「图片」页，点「发送到设备」即可。条码为 Code39，2.13 寸（250×122）像素有限，<b>建议 6 位以内</b>，否则条码过密扫不出来。</p>
+							<p class="muted">版式按当前画布尺寸满幅自适应（横竖屏均可）。生成后会自动跳到「图片」页，点「发送到设备」即可。彩色版式需三色 / 四色屏，生成时会提示切换颜色模式；「会员价」填了就以会员价为主推、售价作非会员价。条码为 Code39，2.13 寸（250×122）像素有限，<b>建议 6 位以内</b>，否则条码过密扫不出来。</p>
 						</section>
 					</div>
 				</div>
@@ -582,7 +604,8 @@
 		</main>
 
 		<footer class="footer">
-			<span>墨水屏助手</span>
+			<span>TTF墨水屏助手</span>
+			<a href="https://gitee.com/ttfsnow/epd-n-rf5-firmware" target="_blank" rel="noopener">开源仓库 ↗</a>
 		</footer>
 	</div>
 
@@ -592,7 +615,7 @@
 	<script type="text/javascript" src="js/crop.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/main.js?v=20261022g"></script>
 	<script type="text/javascript" src="js/ui.js?v=20261022c"></script>
-	<script type="text/javascript" src="js/features.js?v=20261022c"></script>
+	<script type="text/javascript" src="js/features.js?v=20261023b"></script>
 </body>
 
 </html>
