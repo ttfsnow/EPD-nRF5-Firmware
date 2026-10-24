@@ -35,6 +35,7 @@ class CropManager {
 
   exitCropMode() {
     this.canvas.parentNode.classList.remove('crop-mode');
+    document.getElementById('crop-finish').classList.add('hide');
     setCanvasTitle("");
 
     this.canvas.removeEventListener('wheel', this.handleBackgroundZoom);
@@ -80,6 +81,7 @@ class CropManager {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
     setCanvasTitle("裁剪模式: 可用鼠标滚轮或双指触摸缩放图片");
+    document.getElementById('crop-finish').classList.remove('hide');
     this.canvas.parentNode.classList.add('crop-mode');
   }
 
@@ -214,6 +216,11 @@ class CropManager {
       e.preventDefault();
       this.backgroundPanY += 10;
       this.updateBackgroundTransform();
+    });
+
+    document.getElementById('crop-finish').addEventListener('click', (e) => {
+      e.preventDefault();
+      this.finishCrop(() => convertDithering());
     });
   }
 }
