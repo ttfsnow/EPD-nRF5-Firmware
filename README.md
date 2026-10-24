@@ -8,6 +8,8 @@
 
 > **在线上位机**：<https://epd.ttfde.top/>（Web Bluetooth，需 Chrome / Edge 浏览器）
 >
+> **tsl0922 上位机**：<https://epdiy.cn/>（本固件也兼容原版 tsl0922 的网页上位机）
+>
 > **开源仓库**：<https://gitee.com/ttfsnow/epd-n-rf5-firmware>（Gitee）
 
 ![4.2 寸三色墨水屏日历效果](docs/images/3.jpg)
@@ -64,6 +66,8 @@
 ## 上位机使用（网页版）
 
 **在线版**：直接打开 <https://epd.ttfde.top/>（Chrome / Edge 等支持 Web Bluetooth 的浏览器）。
+
+> 兼容提示：本固件同样支持原版 [tsl0922/EPD-nRF5](https://github.com/tsl0922/EPD-nRF5) 的网页上位机 <https://epdiy.cn/>，二选一即可。
 
 **本地运行**：上位机是纯前端页面，Web Bluetooth 要求页面通过 https 或 localhost 打开：
 
@@ -215,5 +219,3 @@ BLE 服务 `62750001-...`，写特征 `62750002-...`，版本特征 `62750003-..
 - [ZinggJM/GxEPD2](https://github.com/ZinggJM/GxEPD2)
 - [waveshareteam/e-Paper](https://github.com/waveshareteam/e-Paper)
 - [atc1441/ATC_TLSR_Paper](https://github.com/atc1441/ATC_TLSR_Paper)
-
-除上述来源说明外，本项目不再保留原作者的署名、社交群组与个人主页链接等标识。
