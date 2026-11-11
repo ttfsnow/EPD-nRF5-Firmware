@@ -142,10 +142,10 @@ python -m http.server 8000
 `EPD/EPD_service.c` 顶部的默认配置，顺序为 **MOSI, SCLK, CS, DC, RST, BUSY, BS, 型号, 唤醒, LED, EN**：
 
 ```c
-#define EPD_CFG_52811 {0x14, 0x13, 0x06, 0x05, 0x04, 0x03, 0x02, 0x02, 0xFF, 0x12, 0x07}
+#define EPD_CFG_52811 {0x14, 0x13, 0x06, 0x05, 0x04, 0x03, 0x02, 0x18, 0xFF, 0x12, 0x07}
 ```
 
-即：MOSI=P0.20、SCLK=P0.19、CS=P0.06、DC=P0.05、RST=P0.04、BUSY=P0.03、BS=P0.02、LED=P0.18、EN=P0.07，默认型号 `0x02`，无唤醒脚。
+即：MOSI=P0.20、SCLK=P0.19、CS=P0.06、DC=P0.05、RST=P0.04、BUSY=P0.03、BS=P0.02、LED=P0.18、EN=P0.07，默认型号 `0x18`（盒马价签 · 横屏（逆时针）★ 推荐），无唤醒脚。首次上电（无配置记录时）即按 2.13 寸横屏渲染，无需在上位机重新设置。
 
 > 换板子或换屏时，可以在网页「设备 → 引脚」里改，也可以改这里的默认值。
 
