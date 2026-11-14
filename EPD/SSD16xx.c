@@ -17,6 +17,21 @@ int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
 }
 
 static void SSD16xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    switch (epd->ic) {
+        // SSD1680 族小屏 (取自商用固件 v1.10 小屏版): 数据入口 X 递增(0x01), ALT 变体 RAM X 起点 +8
+        case DRV_IC_SSD1680:
+        case DRV_IC_SSD1680_ALT:
+        case DRV_IC_SSD1680_LUT:
+            EPD_Write(SSD16xx_ENTRY_MODE, 0x01);
+            if (epd->ic == DRV_IC_SSD1680_ALT) x += 8;
+            EPD_Write(SSD16xx_RAM_XPOS, x / 8, (x + w - 1) / 8);
+            EPD_Write(SSD16xx_RAM_XCOUNT, x / 8);
+            EPD_Write(SSD16xx_RAM_YPOS, y % 256, y / 256, (y + h - 1) % 256, (y + h - 1) / 256);
+            EPD_Write(SSD16xx_RAM_YCOUNT, y % 256, y / 256);
+            return;
+        default:
+            break;
+    }
     EPD_Write(SSD16xx_ENTRY_MODE, 0x03);  // set ram entry mode: x increase, y increase
     switch (epd->ic) {
         case DRV_IC_SSD1677:
@@ -33,22 +48,85 @@ static void SSD16xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t
     EPD_Write(SSD16xx_RAM_YCOUNT, y % 256, y / 256);
 }
 
+// SSD1680 族小屏初始化配置 blob (0x74 模拟 / 0x7e 数字 / 0x2b VCOM / 0x0c 软启动)
+static const uint8_t ssd1680_small_cfg[] = {0x54, 0x3b, 0x04, 0x63, 0x8b, 0x9c, 0x96, 0x0f};
+
+// SSD1680_LUT 变体 (0x4d/0x46) 初始化时写入的整段自定义 LUT, 167 字节
+static const uint8_t ssd1680_custom_lut[] = {
+    0x30, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x15, 0x41,
+    0xa8, 0x32, 0x50, 0x2c, 0x0b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x80,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x40,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
 void SSD16xx_Init(epd_model_t* epd) {
     EPD_Reset(true, 10);
 
-    EPD_WriteCmd(SSD16xx_SW_RESET);
-    SSD16xx_WaitBusy(200);
+    switch (epd->ic) {
+        case DRV_IC_SSD1680:
+        case DRV_IC_SSD1680_ALT:
+        case DRV_IC_SSD1680_LUT: {
+            bool is_lut = epd->ic == DRV_IC_SSD1680_LUT;
+            if (!is_lut) {
+                EPD_WriteCmd(SSD16xx_SW_RESET);
+                SSD16xx_WaitBusy(200);
+            }
+            // Gate 输出控制: 扫描行数 = height - 1
+            EPD_Write(SSD16xx_GDO_CTR, (epd->height - 1) & 0xff, (epd->height - 1) >> 8);
+            if (epd->ic == DRV_IC_SSD1680) {
+                EPD_Write(SSD16xx_ANALOG_BLOCK_CTRL, ssd1680_small_cfg[0]);
+                EPD_Write(SSD16xx_DIGITAL_BLOCK_CTRL, ssd1680_small_cfg[1]);
+                EPD_Write(SSD16xx_VCOM_CTRL, ssd1680_small_cfg[2], ssd1680_small_cfg[3]);
+                EPD_Write(SSD16xx_SOFTSTART, ssd1680_small_cfg[4], ssd1680_small_cfg[5], ssd1680_small_cfg[6],
+                          ssd1680_small_cfg[7]);
+            }
+            if (is_lut) {
+                // 整段自定义 LUT (该变体不写边框/温度/DC1, 与参考固件一致)
+                EPD_WriteCmd(SSD16xx_WRITE_LUT);
+                for (uint16_t i = 0; i < sizeof(ssd1680_custom_lut); i++) EPD_WriteByte(ssd1680_custom_lut[i]);
+            } else {
+                EPD_Write(SSD16xx_BORDER_CTRL, epd->ic == DRV_IC_SSD1680_ALT ? 0x05 : 0x01);
+                EPD_Write(SSD16xx_TSENSOR_CTRL, 0x00);
+                EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
+            }
+            break;
+        }
+        default:
+            EPD_WriteCmd(SSD16xx_SW_RESET);
+            SSD16xx_WaitBusy(200);
 
-    EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
-    EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+            EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
+            EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+            break;
+    }
 
     SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 }
 
 static void SSD16xx_Refresh(epd_model_t* epd) {
+    EPD_DEBUG("refresh begin");
+
+    if (epd->ic == DRV_IC_SSD1680_LUT) {
+        // 自定义 LUT 变体 (0x4d/0x46): 不写 DC1/不读温度, 直接 0xC4 刷新后补 NOP
+        SSD16xx_Update(0xC4);
+        SSD16xx_WaitBusy(UINT16_MAX);
+        EPD_WriteCmd(0xFF);  // NOP
+        EPD_DEBUG("refresh end");
+        return;
+    }
+
     EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
 
-    EPD_DEBUG("refresh begin");
     EPD_DEBUG("temperature: %d", SSD16xx_ReadTemp(epd));
     SSD16xx_Update(0xF7);
     SSD16xx_WaitBusy(UINT16_MAX);
@@ -61,8 +139,16 @@ void SSD16xx_Clear(epd_model_t* epd, bool refresh) {
 
     SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 
-    EPD_FillRAM(SSD16xx_WRITE_RAM1, 0xFF, ram_bytes);
-    EPD_FillRAM(SSD16xx_WRITE_RAM2, 0xFF, ram_bytes);
+    if (epd->ic == DRV_IC_SSD1680) {
+        // SSD1680 族小屏: 用 0x46/0x47 自动写固定图案清屏 (图案 0xE5)
+        EPD_Write(SSD16xx_AUTO_WRITE_RED_RAM, 0xe5);
+        SSD16xx_WaitBusy(UINT16_MAX);
+        EPD_Write(SSD16xx_AUTO_WRITE_BW_RAM, 0xe5);
+        SSD16xx_WaitBusy(UINT16_MAX);
+    } else {
+        EPD_FillRAM(SSD16xx_WRITE_RAM1, 0xFF, ram_bytes);
+        EPD_FillRAM(SSD16xx_WRITE_RAM2, 0xFF, ram_bytes);
+    }
 
     if (refresh) SSD16xx_Refresh(epd);
 }
@@ -79,6 +165,8 @@ void SSD16xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16
     for (uint16_t i = 0; i < h; i++) {
         for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
     }
+    // SSD1680_LUT 变体为单 RAM (仅 0x24), 不写 RAM2 (与参考固件一致)
+    if (epd->ic == DRV_IC_SSD1680_LUT) return;
     EPD_WriteCmd(SSD16xx_WRITE_RAM2);
     for (uint16_t i = 0; i < h; i++) {
         for (uint16_t j = 0; j < w / 8; j++) {
@@ -134,3 +222,31 @@ const epd_model_t epd_ssd1680_213_landscape_ccw = {SSD1680_213_LANDSCAPE_CCW, CO
 const epd_model_t epd_ssd1677_750_bwr = {SSD1677_750_HD_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1677, 880, 528};
 // SSD1677 880x528 Black/White
 const epd_model_t epd_ssd1677_750_bw = {SSD1677_750_HD_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1677, 880, 528};
+
+// ============ SSD1680 族小屏 (初始化/清屏/刷新时序取自商用固件 v1.10 小屏版, 型号编号与其一致) ============
+// 2.13寸 128x250 (SSD1680 族, 带配置 blob, 清屏 0x46/0x47 自动写)
+const epd_model_t epd_ssd1680a_213_bwr = {SSD1680A_213_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 250};
+const epd_model_t epd_ssd1680a_213_bw = {SSD1680A_213_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 250};
+// 2.13寸(窄边框) 104x212
+const epd_model_t epd_ssd1680a_154_bwr = {SSD1680A_154_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680, 104, 212};
+const epd_model_t epd_ssd1680a_154_bw = {SSD1680A_154_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680, 104, 212};
+// 2.66寸 152x296
+const epd_model_t epd_ssd1680a_266_bwr = {SSD1680A_266_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680, 152, 296};
+const epd_model_t epd_ssd1680a_266_bw = {SSD1680A_266_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680, 152, 296};
+// 2.9寸 128x296
+const epd_model_t epd_ssd1680a_290_bwr = {SSD1680A_290_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 296};
+const epd_model_t epd_ssd1680a_290_bw = {SSD1680A_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 296};
+// 变体 B: 边框 0x05, 窗口 X 偏移 +8
+const epd_model_t epd_ssd1680b_213_bwr = {SSD1680B_213_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 128, 250};
+const epd_model_t epd_ssd1680b_213_bw = {SSD1680B_213_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 128, 250};
+const epd_model_t epd_ssd1680b_266_bwr = {SSD1680B_266_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 152, 296};
+const epd_model_t epd_ssd1680b_266_bw = {SSD1680B_266_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 152, 296};
+const epd_model_t epd_ssd1680b_290_bwr = {SSD1680B_290_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 128, 296};
+const epd_model_t epd_ssd1680b_290_bw = {SSD1680B_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 128, 296};
+const epd_model_t epd_ssd1680b_154_bwr = {SSD1680B_154_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 104, 212};
+const epd_model_t epd_ssd1680b_154_bw = {SSD1680B_154_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_ALT, 104, 212};
+// 变体 C: 初始化写整段自定义 LUT, 刷新 0xC4, 单 RAM, 仅黑白
+const epd_model_t epd_ssd1680c_213_bw = {SSD1680C_213_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_LUT, 128, 250};
+const epd_model_t epd_ssd1680c_290_bw = {SSD1680C_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680_LUT, 128, 296};
+// SSD16xx 通用时序 (与 0x16 同族 1bpp 双 RAM)
+const epd_model_t epd_ssd16xx_360_bwr = {SSD16XX_360_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 240, 360};

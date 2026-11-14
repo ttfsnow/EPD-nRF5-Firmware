@@ -340,6 +340,41 @@ extern epd_model_t epd_ssd1680_213_landscape_cw;
 extern epd_model_t epd_ssd1680_213_landscape_ccw;
 extern epd_model_t epd_jd79665_750_bwry;
 extern epd_model_t epd_jd79665_583_bwry;
+// 小屏扩展 (商用固件 v1.10 小屏版)
+extern epd_model_t epd_jd79668_266_full;
+extern epd_model_t epd_jd79668_266_full_b;
+extern epd_model_t epd_jd79668_290_full;
+extern epd_model_t epd_jd79668_266h_alt;
+extern epd_model_t epd_jd79668_290h_alt;
+extern epd_model_t epd_jd79668_384_alt;
+extern epd_model_t epd_jd79653_213_bwr;
+extern epd_model_t epd_jd79653_213_bw;
+extern epd_model_t epd_jd79653_154_bwr;
+extern epd_model_t epd_jd79653_154_bw;
+extern epd_model_t epd_jd79653_266_bwr;
+extern epd_model_t epd_jd79653_266_bw;
+extern epd_model_t epd_jd79653_290_bwr;
+extern epd_model_t epd_jd79653_290_bw;
+extern epd_model_t epd_jd79653_35_bwr;
+extern epd_model_t epd_ssd1680a_213_bwr;
+extern epd_model_t epd_ssd1680a_213_bw;
+extern epd_model_t epd_ssd1680a_154_bwr;
+extern epd_model_t epd_ssd1680a_154_bw;
+extern epd_model_t epd_ssd1680a_266_bwr;
+extern epd_model_t epd_ssd1680a_266_bw;
+extern epd_model_t epd_ssd1680a_290_bwr;
+extern epd_model_t epd_ssd1680a_290_bw;
+extern epd_model_t epd_ssd1680b_213_bwr;
+extern epd_model_t epd_ssd1680b_213_bw;
+extern epd_model_t epd_ssd1680b_266_bwr;
+extern epd_model_t epd_ssd1680b_266_bw;
+extern epd_model_t epd_ssd1680b_290_bwr;
+extern epd_model_t epd_ssd1680b_290_bw;
+extern epd_model_t epd_ssd1680b_154_bwr;
+extern epd_model_t epd_ssd1680b_154_bw;
+extern epd_model_t epd_ssd1680c_213_bw;
+extern epd_model_t epd_ssd1680c_290_bw;
+extern epd_model_t epd_ssd16xx_360_bwr;
 
 static epd_model_t* epd_models[] = {
     &epd_uc8176_420_bw,    &epd_uc8176_420_bwr,   &epd_uc8159_583_bw,   &epd_uc8159_583_bwr, &epd_uc8159_750_bw,
@@ -348,6 +383,17 @@ static epd_model_t* epd_models[] = {
     &epd_jd79668_213_fallback,  &epd_jd79665_750_bwry, &epd_jd79665_583_bwry,
     &epd_jd79668_213_mini, &epd_jd79668_213_full, &epd_jd79668_213_alt, &epd_ssd1680_213_portrait,
     &epd_ssd1680_213_landscape_cw,  &epd_ssd1680_213_landscape_ccw,
+    // 小屏扩展 (商用固件 v1.10 小屏版, 编号 0x32~0x57)
+    &epd_jd79668_266_full,      &epd_jd79668_266_full_b, &epd_jd79668_290_full,
+    &epd_jd79668_266h_alt,      &epd_jd79668_290h_alt,   &epd_jd79668_384_alt,
+    &epd_jd79653_213_bwr,       &epd_jd79653_213_bw,     &epd_jd79653_154_bwr,  &epd_jd79653_154_bw,
+    &epd_jd79653_266_bwr,       &epd_jd79653_266_bw,     &epd_jd79653_290_bwr,  &epd_jd79653_290_bw,
+    &epd_jd79653_35_bwr,
+    &epd_ssd1680a_213_bwr,      &epd_ssd1680a_213_bw,    &epd_ssd1680a_154_bwr, &epd_ssd1680a_154_bw,
+    &epd_ssd1680a_266_bwr,      &epd_ssd1680a_266_bw,    &epd_ssd1680a_290_bwr, &epd_ssd1680a_290_bw,
+    &epd_ssd1680b_213_bwr,      &epd_ssd1680b_213_bw,    &epd_ssd1680b_266_bwr, &epd_ssd1680b_266_bw,
+    &epd_ssd1680b_290_bwr,      &epd_ssd1680b_290_bw,    &epd_ssd1680b_154_bwr, &epd_ssd1680b_154_bw,
+    &epd_ssd1680c_213_bw,       &epd_ssd1680c_290_bw,    &epd_ssd16xx_360_bwr,
 };
 
 epd_model_t* epd_init(epd_model_id_t id) {

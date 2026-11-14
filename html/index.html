@@ -120,6 +120,7 @@
 										<option value="2.66_184_360">2.66 (184x360)</option>
 										<option value="2.9_128_296">2.9 (128x296)</option>
 										<option value="2.9_168_384">2.9 (168x384)</option>
+										<option value="small_240_360">小屏 (240x360)</option>
 										<option value="3.5_184_384">3.5 (184x384)</option>
 										<option value="3.5_360_600">3.5 (360x600)</option>
 										<option value="3.7_240_416">3.7 (240x416)</option>
@@ -502,6 +503,46 @@
 							<label class="field span-2">
 								<span>驱动 / 型号</span>
 								<select id="epddriver" onchange="updateDitcherOptions()">
+									<optgroup label="小屏 · JD79653 兼容 1bpp（商用固件小屏版同款）">
+										<option value="36" data-color="threeColor" data-size="2.13_128_250">JD79653 · 2.13 (128x250) 三色</option>
+										<option value="37" data-color="blackWhiteColor" data-size="2.13_128_250">JD79653 · 2.13 (128x250) 黑白</option>
+										<option value="38" data-color="threeColor" data-size="2.13_104_212">JD79653 · 2.13窄边 (104x212) 三色</option>
+										<option value="39" data-color="blackWhiteColor" data-size="2.13_104_212">JD79653 · 2.13窄边 (104x212) 黑白</option>
+										<option value="3e" data-color="threeColor" data-size="2.66_152_296">JD79653 · 2.66 (152x296) 三色</option>
+										<option value="3f" data-color="blackWhiteColor" data-size="2.66_152_296">JD79653 · 2.66 (152x296) 黑白</option>
+										<option value="42" data-color="threeColor" data-size="2.9_128_296">JD79653 · 2.9 (128x296) 三色</option>
+										<option value="43" data-color="blackWhiteColor" data-size="2.9_128_296">JD79653 · 2.9 (128x296) 黑白</option>
+										<option value="56" data-color="threeColor" data-size="3.5_184_384">JD79653 · 184x384 三色</option>
+									</optgroup>
+									<optgroup label="小屏 · SSD1680 族 1bpp（商用固件小屏版同款）">
+										<option value="32" data-color="threeColor" data-size="2.13_128_250">SSD1680A · 2.13 三色</option>
+										<option value="33" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680A · 2.13 黑白</option>
+										<option value="34" data-color="threeColor" data-size="2.13_104_212">SSD1680A · 2.13窄边 三色</option>
+										<option value="35" data-color="blackWhiteColor" data-size="2.13_104_212">SSD1680A · 2.13窄边 黑白</option>
+										<option value="49" data-color="threeColor" data-size="2.66_152_296">SSD1680A · 2.66 三色</option>
+										<option value="4a" data-color="blackWhiteColor" data-size="2.66_152_296">SSD1680A · 2.66 黑白</option>
+										<option value="44" data-color="threeColor" data-size="2.9_128_296">SSD1680A · 2.9 三色</option>
+										<option value="45" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680A · 2.9 黑白</option>
+										<option value="3a" data-color="threeColor" data-size="2.13_128_250">SSD1680B · 2.13 三色</option>
+										<option value="3b" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680B · 2.13 黑白</option>
+										<option value="3c" data-color="threeColor" data-size="2.66_152_296">SSD1680B · 2.66 三色</option>
+										<option value="3d" data-color="blackWhiteColor" data-size="2.66_152_296">SSD1680B · 2.66 黑白</option>
+										<option value="40" data-color="threeColor" data-size="2.9_128_296">SSD1680B · 2.9 三色</option>
+										<option value="41" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680B · 2.9 黑白</option>
+										<option value="47" data-color="threeColor" data-size="2.13_104_212">SSD1680B · 2.13窄边 三色</option>
+										<option value="48" data-color="blackWhiteColor" data-size="2.13_104_212">SSD1680B · 2.13窄边 黑白</option>
+										<option value="4d" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680C · 2.13 黑白 (自定义LUT)</option>
+										<option value="46" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680C · 2.9 黑白 (自定义LUT)</option>
+										<option value="57" data-color="threeColor" data-size="small_240_360">SSD16xx · 240x360 三色</option>
+									</optgroup>
+									<optgroup label="小屏 · JD79668 兼容 2bpp 三色（商用固件小屏版同款）">
+										<option value="50" data-color="threeColor2bpp" data-size="2.66_152_296">JD79668 · 2.66 完整初始化</option>
+										<option value="55" data-color="threeColor2bpp" data-size="2.66_152_296">JD79668 · 2.66 完整初始化 B</option>
+										<option value="52" data-color="threeColor2bpp" data-size="2.9_128_296">JD79668 · 2.9 完整初始化</option>
+										<option value="51" data-color="threeColor2bpp" data-size="2.66_184_360">JD79668 · 184x360 备用初始化</option>
+										<option value="53" data-color="threeColor2bpp" data-size="2.9_168_384">JD79668 · 2.9 HD 备用初始化</option>
+										<option value="54" data-color="threeColor2bpp" data-size="3.5_184_384">JD79668 · 184x384 备用初始化</option>
+									</optgroup>
 									<optgroup label="2.13 寸 三色（盒马 / 阿里价签，SSD1680 1bpp）">
 										<option value="18" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏逆时针 ★推荐</option>
 										<option value="17" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏顺时针</option>

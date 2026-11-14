@@ -85,6 +85,13 @@ static bool epd_model_is_2bpp(epd_model_t* epd) {
         case JD79668_213_MINI:
         case JD79668_213_FULL:
         case JD79668_213_ALT:
+        // 小屏 2bpp 三色扩展 (2.66/2.9寸等, 初始化序列与 2.13寸对应方案一致)
+        case JD79668_266_FULL:
+        case JD79668_266_FULL_B:
+        case JD79668_290_FULL:
+        case JD79668_266H_ALT:
+        case JD79668_290H_ALT:
+        case JD79668_384_ALT:
             return true;
         default:
             return false;

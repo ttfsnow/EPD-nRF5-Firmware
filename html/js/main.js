@@ -41,6 +41,7 @@ const canvasSizes = [
   { name: '2.66_184_360', width: 184, height: 360 },
   { name: '2.9_128_296', width: 128, height: 296 },
   { name: '2.9_168_384', width: 168, height: 384 },
+  { name: 'small_240_360', width: 240, height: 360 },
   { name: '3.5_184_384', width: 184, height: 384 },
   { name: '3.5_360_600', width: 360, height: 600 },
   { name: '3.7_240_416', width: 240, height: 416 },
