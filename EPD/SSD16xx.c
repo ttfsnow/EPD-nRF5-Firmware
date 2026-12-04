@@ -17,6 +17,9 @@ int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
 }
 
 static void SSD16xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    // 2.13寸横屏逆时针(0x18): 可见 122 列位于 RAM X 8..129, 窗口起点 +8
+    // (与东山固件 write_ram 的 SetWindow(epd, 8, 0, w, h) 一致), 数据按位密排即可满幅显示
+    if (epd->id == SSD1680_213_LANDSCAPE_CCW) x += 8;
     switch (epd->ic) {
         // SSD1680 族小屏 (取自商用固件 v1.10 小屏版): 数据入口 X 递增(0x01), ALT 变体 RAM X 起点 +8
         case DRV_IC_SSD1680:

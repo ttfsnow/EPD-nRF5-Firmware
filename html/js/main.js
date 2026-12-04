@@ -261,7 +261,8 @@ async function sendProcessed(processedData, ditherMode, driverValue) {
   // 面板横装方案(17/18): 画布是横屏, 送屏前转 90° 成面板 128x250 的数据
   const rotDriver = ['17', '18'].includes(driverValue);
   const rotCCW = driverValue === '18';  // 0x18 = 逆时针(GFX_ROTATE_270)
-  const rotInset = driverValue === '18' ? 9 : 0;  // 与固件日历排版下移量保持一致
+  // 0x18: 固件已把 RAM 窗口起点 +8(可见列 8..129), 数据按位密排即可满幅, 与东山固件一致
+  const rotInset = 0;
 
   if (ditherMode === 'threeColor') {
     const halfLength = Math.floor(processedData.length / 2);

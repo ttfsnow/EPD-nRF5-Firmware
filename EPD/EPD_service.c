@@ -126,18 +126,20 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     epd_model_t* epd = epd_init((epd_model_id_t)p_epd->config.model_id);
     uint8_t rotation = epd_model_rotation(epd);
     bool rot90 = (rotation & 1) != 0;
+    // 0x18 与东山固件一致: 窗口 X+8 后可见列 8..129 全部可用, 排版满幅 250x122, 无四周间隙
+    bool full_bleed = epd->id == SSD1680_213_LANDSCAPE_CCW;
     gui_data_t data = {
         .mode = (display_mode_t)p_epd->config.display_mode,
         .color = epd_model_is_2bpp(epd) ? COLOR_BWRY : epd->color,
         // 旋转时排版尺寸取横屏(长边 x 可见短边), 面板仍按 128x250 初始化
-        .width = rot90 ? epd->height - 4 : epd->width,   // 左右各留 2px
-        .height = rot90 ? 119 : epd->height,             // 再下移 1px, 底部留出余量
+        .width = rot90 ? (full_bleed ? epd->height : epd->height - 4) : epd->width,  // 旧方案左右各留 2px
+        .height = rot90 ? (full_bleed ? epd->width - 6 : 119) : epd->height,         // 旧方案下移 9px(6+3 余量)
         .panel_width = rot90 ? epd->width : 0,
         .panel_height = rot90 ? epd->height : 0,
         .rotation = rotation,
-        // 128 RAM 列中不可见的 6 列在横屏后位于画面顶部: 下移 9px(6+3 安全边距); 左右各留 2px
-        .margin_x = rot90 ? 2 : 0,
-        .margin_y = rot90 ? 9 : 0,
+        // 满幅方案边距清零(窗口已 +8); 旧方案: 128 RAM 列中不可见的列下移 9px 避开, 左右各留 2px
+        .margin_x = (rot90 && !full_bleed) ? 2 : 0,
+        .margin_y = (rot90 && !full_bleed) ? 9 : 0,
         .timestamp = now,
         .week_start = p_epd->config.week_start,
         .list = epd_list_buf(),
