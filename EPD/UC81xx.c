@@ -57,53 +57,7 @@ static void UC81xx_InitByIc(epd_model_t* epd);
 
 void UC81xx_Init(epd_model_t* epd) {
     EPD_Reset(true, 50);
-    switch (epd->id) {
-        // 2.13寸 三色 候选初始化方案 (命令序列取自商用固件 v1.10 小屏版)
-        case JD79668_213_MINI:
-            EPD_Write(UC81xx_PSR, 0x0F, 0x29);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        case JD79668_213_FULL:
-            EPD_Write(0x4D, 0x78);
-            EPD_Write(UC81xx_PSR, 0x0F, 0x29);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(UC81xx_PWR, 0x07, 0x00);
-            EPD_Write(UC81xx_PFS, 0x10, 0x54, 0x44);
-            EPD_Write(UC81xx_BTST, 0x05, 0x00, 0x3F, 0x0A, 0x25, 0x12, 0x1A);
-            EPD_Write(UC81xx_TCON, 0x02, 0x02);
-            EPD_Write(UC81xx_PLL, 0x08);
-            EPD_Write(0xE7, 0x1C);
-            EPD_Write(UC81xx_PWS, 0x22);
-            EPD_Write(0xB4, 0xD0);
-            EPD_Write(0xB5, 0x03);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        case JD79668_213_ALT:
-            EPD_Write(0x4D, 0x78);
-            EPD_Write(UC81xx_PSR, 0x0F, 0x09);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(UC81xx_PWR, 0x07, 0x00, 0x22, 0x78, 0x0A, 0x22);
-            EPD_Write(UC81xx_PFS, 0x10, 0x54, 0x44);
-            EPD_Write(UC81xx_BTST, 0x0F, 0x0A, 0x2F, 0x25, 0x22, 0x2E, 0x21);
-            EPD_Write(UC81xx_TSE, 0x00);
-            EPD_Write(UC81xx_TCON, 0x02, 0x02);
-            EPD_Write(UC81xx_PLL, 0x08);
-            EPD_Write(UC81xx_GSST, 0x00, 0x00, 0x00, 0x00);
-            EPD_Write(0xE7, 0x1C);
-            EPD_Write(UC81xx_PWS, 0x22);
-            EPD_Write(UC81xx_CCSET, 0x00);
-            EPD_Write(0xB4, 0xD0);
-            EPD_Write(0xB5, 0x03);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        default:
-            UC81xx_InitByIc(epd);
-            break;
-    }
+    UC81xx_InitByIc(epd);
     UC81xx_PowerOn(epd);
     UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 }
@@ -360,14 +314,6 @@ const epd_model_t epd_uc8179_750_bw = {UC8179_750_BW, COLOR_BW, &epd_drv_uc81xx,
 const epd_model_t epd_uc8179_750_bwr = {UC8179_750_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_UC8179, 800, 480};
 // JD79668 400x300 Black/White/Red/Yellow
 const epd_model_t epd_jd79668_420_bwry = {JD79668_420_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79668, 400, 300};
-// JD79668 128x250 (2.13寸) Black/White/Red, 盒马/阿里三色价签 (nRF52811)
-// RAM 宽度 128 (可见 122), 2bpp 数据, 刷新时序同 JD79668
-// 无专属初始化: 落 UC81xx_InitByIc 复用 IC 通用时序(源自 4.2 四色), 故名"兜底"
-const epd_model_t epd_jd79668_213_fallback = {JD79668_213_FALLBACK, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-// 2.13寸 128x250 三色 候选初始化方案 (命令序列取自商用固件, 逐个实测挑选)
-const epd_model_t epd_jd79668_213_mini = {JD79668_213_MINI, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-const epd_model_t epd_jd79668_213_full = {JD79668_213_FULL, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-const epd_model_t epd_jd79668_213_alt = {JD79668_213_ALT, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
 // JD79665 800x480 Black/White/Red/Yellow
 const epd_model_t epd_jd79665_750_bwry = {JD79665_750_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79665, 800, 480};
 // JD79665 648x480 Black/White/Red/Yellow

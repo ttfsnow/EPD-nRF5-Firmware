@@ -486,7 +486,9 @@ static void DrawClockCompact(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lun
 
     // ---- 中部: 大号时间 ----
     uint16_t cS = 4, nD = 2;
-    uint16_t time_width = 2 * (nD * (11 * cS + 2) - 2 * cS) + 4 * cS;
+    // Draw7Number 单个数字实际占宽 9*cS+1(竖笔带斜角延伸到 xLoc+9cS),
+    // HH:MM 实际总宽 = 2*nD*(11*cS+2) + 2*cS - 1, 用它居中才不会偏右
+    uint16_t time_width = 2 * nD * (11 * cS + 2) + 2 * cS - 1;
     uint16_t time_height = 20 * cS + 4;
     int16_t tx = (data->width - time_width) / 2;
     // 上下文字各占约 12~14px, 中间数字在剩余空间里垂直居中
@@ -567,7 +569,7 @@ static void DrawClock(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lunar, gui
 
     uint16_t cS = data->height / 45;
     uint16_t nD = 2;
-    uint16_t time_width = 2 * (nD * (11 * cS + 2) - 2 * cS) + 4 * cS;
+    uint16_t time_width = 2 * nD * (11 * cS + 2) + 2 * cS - 1;
     uint16_t time_height = 20 * cS + 4;
     int16_t time_x = (data->width - time_width) / 2;
     int16_t time_y = (68 + (data->height - 68)) / 2 - time_height / 2;

@@ -58,6 +58,8 @@ void pinMode(uint32_t pin, uint32_t mode) {
 static uint16_t m_driver_refs = 0;
 static nrf_drv_spi_config_t m_spi_cfg;
 static bool m_spi_suspended = false;
+// LED 仅在蓝牙连接期间点亮 (定时局刷不闪灯)
+static bool m_led_enabled = false;
 
 // 外置 Flash 与屏幕共用 SCK/MOSI 时, 需要临时释放/恢复硬件 SPI
 void EPD_SPI_Suspend(void) {
@@ -122,7 +124,11 @@ void EPD_GPIO_Init(void) {
 
     if (EPD_LED_PIN != 0xFF) pinMode(EPD_LED_PIN, OUTPUT);
 
-    EPD_LED_ON();
+    // 未连接蓝牙时保持熄灭, 局刷间隙不闪灯
+    if (m_led_enabled)
+        EPD_LED_ON();
+    else
+        EPD_LED_OFF();
 }
 
 void EPD_GPIO_Uninit(void) {
@@ -148,6 +154,29 @@ void EPD_GPIO_Uninit(void) {
     pinMode(EPD_BS_PIN, DEFAULT);
     pinMode(EPD_EN_PIN, DEFAULT);
     pinMode(EPD_LED_PIN, DEFAULT);
+}
+
+void EPD_GPIO_UninitEx(bool keep_panel_power) {
+    if (!keep_panel_power) {
+        EPD_GPIO_Uninit();
+        return;
+    }
+    if (--m_driver_refs > 0) return;
+
+    EPD_LED_OFF();
+    if (!m_spi_suspended) nrf_drv_spi_uninit(&spi);
+    m_spi_suspended = false;
+
+    // 局刷会话期间 RST/EN 必须保持高电平, 否则面板寄存器与波形状态丢失,
+    // 下一分钟局刷会 BUSY 卡死。仅释放 SPI 与空闲引脚。
+    digitalWrite(EPD_DC_PIN, LOW);
+    digitalWrite(EPD_CS_PIN, HIGH);
+    pinMode(EPD_MOSI_PIN, DEFAULT);
+    pinMode(EPD_SCLK_PIN, DEFAULT);
+    pinMode(EPD_CS_PIN, DEFAULT);
+    pinMode(EPD_DC_PIN, DEFAULT);
+    pinMode(EPD_BUSY_PIN, DEFAULT);
+    pinMode(EPD_BS_PIN, DEFAULT);
 }
 
 // SPI
@@ -222,13 +251,15 @@ void EPD_Reset(bool status, uint16_t duration) {
 bool EPD_ReadBusy(void) { return digitalRead(EPD_BUSY_PIN); }
 
 void EPD_WaitBusy(bool status, uint16_t timeout) {
-    uint32_t led_status = digitalRead(EPD_LED_PIN);
+    // LED 受蓝牙连接状态控制: 未连接时不做任何翻转, 避免定时局刷期间闪灯
+    uint32_t led_status = 0;
+    if (m_led_enabled && EPD_LED_PIN != 0xFF) led_status = digitalRead(EPD_LED_PIN);
 
     EPD_DEBUG("check busy");
     while (EPD_ReadBusy() == status) {
         if (timeout % 100 == 0) {
             app_feed_wdt();
-            EPD_LED_Toggle();
+            if (m_led_enabled) EPD_LED_Toggle();
         }
         delay(1);
         timeout--;
@@ -240,10 +271,17 @@ void EPD_WaitBusy(bool status, uint16_t timeout) {
     EPD_DEBUG("busy release");
 
     // restore led status
-    if (led_status == LOW)
-        EPD_LED_ON();
-    else
-        EPD_LED_OFF();
+    if (m_led_enabled && EPD_LED_PIN != 0xFF) {
+        if (led_status == LOW)
+            EPD_LED_ON();
+        else
+            EPD_LED_OFF();
+    }
+}
+
+void EPD_LED_SetEnabled(bool enabled) {
+    m_led_enabled = enabled;
+    if (!enabled && EPD_LED_PIN != 0xFF) digitalWrite(EPD_LED_PIN, HIGH);
 }
 
 // lED
@@ -331,23 +369,19 @@ extern epd_model_t epd_ssd1619_420_bw;
 extern epd_model_t epd_ssd1677_750_bwr;
 extern epd_model_t epd_ssd1677_750_bw;
 extern epd_model_t epd_jd79668_420_bwry;
-extern epd_model_t epd_jd79668_213_fallback;
-extern epd_model_t epd_jd79668_213_mini;
-extern epd_model_t epd_jd79668_213_full;
-extern epd_model_t epd_jd79668_213_alt;
 extern epd_model_t epd_ssd1680_213_portrait;
 extern epd_model_t epd_ssd1680_213_landscape_cw;
 extern epd_model_t epd_ssd1680_213_landscape_ccw;
 extern epd_model_t epd_jd79665_750_bwry;
 extern epd_model_t epd_jd79665_583_bwry;
+extern epd_model_t epd_ssd16xx_360_bwr;
 
 static epd_model_t* epd_models[] = {
     &epd_uc8176_420_bw,    &epd_uc8176_420_bwr,   &epd_uc8159_583_bw,   &epd_uc8159_583_bwr, &epd_uc8159_750_bw,
     &epd_uc8159_750_bwr,   &epd_uc8179_583_bw,    &epd_uc8179_583_bwr,  &epd_uc8179_750_bw,  &epd_uc8179_750_bwr,
     &epd_ssd1619_420_bwr,  &epd_ssd1619_420_bw,   &epd_ssd1677_750_bwr, &epd_ssd1677_750_bw, &epd_jd79668_420_bwry,
-    &epd_jd79668_213_fallback,  &epd_jd79665_750_bwry, &epd_jd79665_583_bwry,
-    &epd_jd79668_213_mini, &epd_jd79668_213_full, &epd_jd79668_213_alt, &epd_ssd1680_213_portrait,
-    &epd_ssd1680_213_landscape_cw,  &epd_ssd1680_213_landscape_ccw,
+    &epd_jd79665_750_bwry, &epd_jd79665_583_bwry, &epd_ssd1680_213_portrait,
+    &epd_ssd1680_213_landscape_cw,  &epd_ssd1680_213_landscape_ccw,  &epd_ssd16xx_360_bwr,
 };
 
 epd_model_t* epd_init(epd_model_id_t id) {

@@ -92,3 +92,4 @@ RTE_Components.h
 EventRecorderStub.scvd
 JLinkLog.txt
 *.log
+*.trae-html-share-packages/*

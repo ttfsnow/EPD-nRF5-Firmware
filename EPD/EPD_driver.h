@@ -65,7 +65,8 @@ enum {
     SSD16xx_SOFTSTART = 0x0C,           // Booster Soft start Control
     SSD16xx_GSCAN_START = 0x0F,         // Gate scan start position
     SSD16xx_SLEEP_MODE = 0x10,          // Deep Sleep mode
-    SSD16xx_ENTRY_MODE = 0x11,          // Data Entry mode setting
+    SSD16xx_ENTRY_MODE = 0x03,          // Data Entry mode setting (X/Y 计数方向)
+    SSD16xx_DATA_STOP = 0x11,           // Data Stop: 结束一段 RAM 数据传输(带 1 字节参数)
     SSD16xx_SW_RESET = 0x12,            // SW RESET
     SSD16xx_HV_RD_DETECT = 0x14,        // HV Ready Detection
     SSD16xx_VCI_DETECT = 0x15,          // VCI Detection
@@ -148,17 +149,14 @@ typedef enum {
     UC8159_583_LOW_BW = 0x0f,
     UC8179_583_BWR = 0x10,
     UC8179_583_BW = 0x11,
-    // JD79668 128x250 (2.13寸) Black/White/Red, 盒马/阿里三色价签 (nRF52811)
-    // RAM 宽度 128 (可见 122), 数据为 2bpp 打包, 时序同 JD79668
-    JD79668_213_FALLBACK = 0x12,
-    // 以下为 2.13寸 128x250 三色的候选初始化方案, 用于实测挑选(初始化命令取自商用固件)
-    JD79668_213_MINI = 0x13,  // 最简: PSR=0F 29 / CDI=37 / E9=01
-    JD79668_213_FULL = 0x14,  // 4D / PSR / CDI / PWR / PFS / BTST(7B) / TCON / PLL / E7 / E3 / B4 / B5 / E9
-    JD79668_213_ALT = 0x15,   // 4D / PSR=0F 09 / CDI / PWR(6B) / PFS / BTST(7B) / TSE / TCON / PLL / GSST / E7 / E3 / E0 / B4 / B5 / E9
-    // SSD1680/SSD1675 128x250 (2.13寸) Black/White/Red, 1bpp 双 RAM 方案(若非 UC81xx 系列则用这个)
+    // SSD1680/SSD1675 128x250 (2.13寸) Black/White/Red, 1bpp 双 RAM 方案
     SSD1680_213_PORTRAIT = 0x16,       // 不旋转(基线, 与最早验证通过的版本一致)
     SSD1680_213_LANDSCAPE_CW = 0x17,   // 横屏: 顺时针 90°
     SSD1680_213_LANDSCAPE_CCW = 0x18,  // 横屏: 逆时针 90°
+    // SSD16xx 通用时序 (与 0x16 同族, 1bpp 双 RAM)
+    SSD16XX_360_BWR = 0x57,    // 240x360 三色
+    // 注: 其余小屏型号 (JD79668_213/JD79653/SSD1680A/B/C 系列, 0x12-0x15 与 0x32-0x57 段)
+    // 已为节省 Flash 空间移除, 固件仅支持 SSD1680 2.13 寸与大屏型号。
 } epd_model_id_t;
 
 struct epd_driver;
@@ -207,6 +205,7 @@ void pinMode(uint32_t pin, uint32_t mode);
 void EPD_GPIO_Load(epd_config_t* cfg);
 void EPD_GPIO_Init(void);
 void EPD_GPIO_Uninit(void);
+void EPD_GPIO_UninitEx(bool keep_panel_power);
 void EPD_SPI_Suspend(void);
 void EPD_SPI_Resume(void);
 
@@ -235,11 +234,19 @@ void EPD_WaitBusy(bool status, uint16_t timeout);
 void EPD_LED_ON(void);
 void EPD_LED_OFF(void);
 void EPD_LED_Toggle(void);
+void EPD_LED_SetEnabled(bool enabled);  // 仅蓝牙连接期间点亮
 void EPD_LED_BLINK(void);
 
 // VDD voltage
 uint16_t EPD_ReadVoltage(void);
 
 epd_model_t* epd_init(epd_model_id_t id);
+
+// 0x18 横屏逆时针专用: 时钟模式分钟级局刷 (其余型号调用为空操作)
+bool SSD16xx_SetPartialRefresh(bool enable);  // 下一次 refresh 是否使用局刷 LUT
+void SSD16xx_SetPartialFrameMode(epd_model_t* epd, uint8_t mode);  // 1=只写0x24, 2=只写0x26
+void SSD16xx_ReleasePartial(epd_model_t* epd);  // 离开时钟模式时深睡并结束局刷会话
+void SSD16xx_InvalidatePartial(epd_model_t* epd);  // 只清局刷状态, 不发命令
+void EPD_GPIO_UninitEx(bool keep_panel_power);  // 时钟局刷间隙保持 RST/EN 高, 仅释放 SPI
 
 #endif
