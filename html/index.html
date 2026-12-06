@@ -113,17 +113,11 @@
 									<select id="canvasSize" onchange="updateCanvasSize()">
 										<option value="1.54_152_152">1.54 (152x152)</option>
 										<option value="1.54_200_200">1.54 (200x200)</option>
-										<option value="2.13_104_212">2.13 (104x212)</option>
-										<option value="2.13_122_250">2.13 (122x250)</option>
+																				<option value="2.13_122_250">2.13 (122x250)</option>
 										<option value="2.13_128_250">2.13 (128x250)</option>
 										<option value="2.13_250_122">2.13 (250x122, 横屏)</option>
-										<option value="2.66_152_296">2.66 (152x296)</option>
-										<option value="2.66_184_360">2.66 (184x360)</option>
-										<option value="2.9_128_296">2.9 (128x296)</option>
-										<option value="2.9_168_384">2.9 (168x384)</option>
-										<option value="small_240_360">小屏 (240x360)</option>
-										<option value="3.5_184_384">3.5 (184x384)</option>
-										<option value="3.5_360_600">3.5 (360x600)</option>
+																																																		<option value="small_240_360">小屏 (240x360)</option>
+																				<option value="3.5_360_600">3.5 (360x600)</option>
 										<option value="3.7_240_416">3.7 (240x416)</option>
 										<option value="3.7_280_480">3.7 (280x480)</option>
 										<option value="3.97_800_480">3.97 (800x480)</option>
@@ -148,7 +142,6 @@
 									<select id="ditherMode" onchange="applyDither()">
 										<option value="blackWhiteColor">双色(黑白)</option>
 										<option value="threeColor">三色(黑白红, 1bpp)</option>
-										<option value="threeColor2bpp">三色(黑白红, 2bpp)</option>
 										<option value="fourColor">四色(黑白红黄)</option>
 										<option value="sixColor">六色(黑白红黄蓝绿)</option>
 									</select>
@@ -476,7 +469,7 @@
 							<button type="button" class="mode-card" onclick="syncTime(2)">
 								<span class="mode-icon">⏰</span>
 								<span class="mode-title">时钟模式</span>
-								<span class="mode-desc">大号时间，每分钟刷新；全刷，可用于清残影</span>
+								<span class="mode-desc">大号时间，每分钟局部刷新，整点自动全刷清残影</span>
 							</button>
 							<button type="button" class="mode-card" onclick="syncTime(3)">
 								<span class="mode-icon">✅</span>
@@ -489,7 +482,25 @@
 								<span class="mode-desc">显示「内容 → 待办 / 课表」里保存的课程</span>
 							</button>
 						</div>
-						<p class="muted">切换模式会把当前时间同步到设备，屏幕刷新完成前请不要操作。</p>
+						<div class="grid-2">
+							<label class="field">
+								<span>时间设置（留空 = 同步当前时间，可自定义）</span>
+								<input id="customTime" type="datetime-local" step="1">
+							</label>
+							<label class="field">
+								<span>同步到的显示模式</span>
+								<select id="customTimeMode">
+									<option value="1">日历模式</option>
+									<option value="2">时钟模式</option>
+									<option value="3">待办事项</option>
+									<option value="4">课程表</option>
+								</select>
+							</label>
+							<label class="field span-2">
+								<button type="button" class="btn" onclick="syncCustomTime()">按所选时间同步</button>
+							</label>
+						</div>
+						<p class="muted">切换模式会把时间同步到设备（默认当前时间，也可在上面自定义）；屏幕刷新完成前请不要操作。</p>
 					</section>
 				</div>
 
@@ -504,56 +515,13 @@
 							<label class="field span-2">
 								<span>驱动 / 型号</span>
 								<select id="epddriver" onchange="updateDitcherOptions()">
-									<optgroup label="小屏 · JD79653 兼容 1bpp（商用固件小屏版同款）">
-										<option value="36" data-color="threeColor" data-size="2.13_128_250">JD79653 · 2.13 (128x250) 三色</option>
-										<option value="37" data-color="blackWhiteColor" data-size="2.13_128_250">JD79653 · 2.13 (128x250) 黑白</option>
-										<option value="38" data-color="threeColor" data-size="2.13_104_212">JD79653 · 2.13窄边 (104x212) 三色</option>
-										<option value="39" data-color="blackWhiteColor" data-size="2.13_104_212">JD79653 · 2.13窄边 (104x212) 黑白</option>
-										<option value="3e" data-color="threeColor" data-size="2.66_152_296">JD79653 · 2.66 (152x296) 三色</option>
-										<option value="3f" data-color="blackWhiteColor" data-size="2.66_152_296">JD79653 · 2.66 (152x296) 黑白</option>
-										<option value="42" data-color="threeColor" data-size="2.9_128_296">JD79653 · 2.9 (128x296) 三色</option>
-										<option value="43" data-color="blackWhiteColor" data-size="2.9_128_296">JD79653 · 2.9 (128x296) 黑白</option>
-										<option value="56" data-color="threeColor" data-size="3.5_184_384">JD79653 · 184x384 三色</option>
-									</optgroup>
-									<optgroup label="小屏 · SSD1680 族 1bpp（商用固件小屏版同款）">
-										<option value="32" data-color="threeColor" data-size="2.13_128_250">SSD1680A · 2.13 三色</option>
-										<option value="33" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680A · 2.13 黑白</option>
-										<option value="34" data-color="threeColor" data-size="2.13_104_212">SSD1680A · 2.13窄边 三色</option>
-										<option value="35" data-color="blackWhiteColor" data-size="2.13_104_212">SSD1680A · 2.13窄边 黑白</option>
-										<option value="49" data-color="threeColor" data-size="2.66_152_296">SSD1680A · 2.66 三色</option>
-										<option value="4a" data-color="blackWhiteColor" data-size="2.66_152_296">SSD1680A · 2.66 黑白</option>
-										<option value="44" data-color="threeColor" data-size="2.9_128_296">SSD1680A · 2.9 三色</option>
-										<option value="45" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680A · 2.9 黑白</option>
-										<option value="3a" data-color="threeColor" data-size="2.13_128_250">SSD1680B · 2.13 三色</option>
-										<option value="3b" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680B · 2.13 黑白</option>
-										<option value="3c" data-color="threeColor" data-size="2.66_152_296">SSD1680B · 2.66 三色</option>
-										<option value="3d" data-color="blackWhiteColor" data-size="2.66_152_296">SSD1680B · 2.66 黑白</option>
-										<option value="40" data-color="threeColor" data-size="2.9_128_296">SSD1680B · 2.9 三色</option>
-										<option value="41" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680B · 2.9 黑白</option>
-										<option value="47" data-color="threeColor" data-size="2.13_104_212">SSD1680B · 2.13窄边 三色</option>
-										<option value="48" data-color="blackWhiteColor" data-size="2.13_104_212">SSD1680B · 2.13窄边 黑白</option>
-										<option value="4d" data-color="blackWhiteColor" data-size="2.13_128_250">SSD1680C · 2.13 黑白 (自定义LUT)</option>
-										<option value="46" data-color="blackWhiteColor" data-size="2.9_128_296">SSD1680C · 2.9 黑白 (自定义LUT)</option>
-										<option value="57" data-color="threeColor" data-size="small_240_360">SSD16xx · 240x360 三色</option>
-									</optgroup>
-									<optgroup label="小屏 · JD79668 兼容 2bpp 三色（商用固件小屏版同款）">
-										<option value="50" data-color="threeColor2bpp" data-size="2.66_152_296">JD79668 · 2.66 完整初始化</option>
-										<option value="55" data-color="threeColor2bpp" data-size="2.66_152_296">JD79668 · 2.66 完整初始化 B</option>
-										<option value="52" data-color="threeColor2bpp" data-size="2.9_128_296">JD79668 · 2.9 完整初始化</option>
-										<option value="51" data-color="threeColor2bpp" data-size="2.66_184_360">JD79668 · 184x360 备用初始化</option>
-										<option value="53" data-color="threeColor2bpp" data-size="2.9_168_384">JD79668 · 2.9 HD 备用初始化</option>
-										<option value="54" data-color="threeColor2bpp" data-size="3.5_184_384">JD79668 · 184x384 备用初始化</option>
-									</optgroup>
+									<!-- 注: 为节省 Flash 空间, 固件 v0x23 起移除 JD79653 / SSD1680A/B/C / JD79668 2bpp 小屏型号 -->
+									<!-- 固件现仅支持 SSD1680 2.13 寸 (0x16/0x17/0x18)、SSD16xx 240x360 (0x57) 与 4.2/5.83/7.5 寸大屏 -->
 									<optgroup label="2.13 寸 三色（盒马 / 阿里价签，SSD1680 1bpp）">
 										<option value="18" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏逆时针 ★推荐</option>
 										<option value="17" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏顺时针</option>
 										<option value="16" data-color="threeColor" data-size="2.13_128_250">SSD1680 · 竖屏基线</option>
-									</optgroup>
-									<optgroup label="2.13 寸 三色（JD79668 兼容，2bpp，备选）">
-										<option value="12" data-color="threeColor2bpp" data-size="2.13_128_250">JD79668 · 兜底(复用4.2时序)</option>
-										<option value="13" data-color="threeColor2bpp" data-size="2.13_128_250">JD79668 · 最简初始化</option>
-										<option value="14" data-color="threeColor2bpp" data-size="2.13_128_250">JD79668 · 完整初始化</option>
-										<option value="15" data-color="threeColor2bpp" data-size="2.13_128_250">JD79668 · 备用初始化</option>
+										<option value="57" data-color="threeColor" data-size="small_240_360">SSD16xx · 240x360 三色</option>
 									</optgroup>
 									<optgroup label="4.2 寸">
 										<option value="01" data-color="blackWhiteColor" data-size="4.2_400_300">4.2 黑白 (UC8176)</option>

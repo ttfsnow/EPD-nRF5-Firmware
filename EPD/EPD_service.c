@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "EPD_flash.h"
+#include "EPD_driver.h"
 #include "app_scheduler.h"
 #include "ble_srv_common.h"
 #include "main.h"
@@ -78,25 +79,7 @@ static uint32_t rle_decompress_from(const uint8_t* src, uint32_t src_len, uint32
     return dst_pos;
 }
 
-// 2.13寸 三色 (JD79668/UC81xx 兼容, 单 RAM 2bpp) 的型号集合: GUI 需按 4c (2bpp) 方式渲染
-static bool epd_model_is_2bpp(epd_model_t* epd) {
-    switch (epd->id) {
-        case JD79668_213_FALLBACK:
-        case JD79668_213_MINI:
-        case JD79668_213_FULL:
-        case JD79668_213_ALT:
-        // 小屏 2bpp 三色扩展 (2.66/2.9寸等, 初始化序列与 2.13寸对应方案一致)
-        case JD79668_266_FULL:
-        case JD79668_266_FULL_B:
-        case JD79668_290_FULL:
-        case JD79668_266H_ALT:
-        case JD79668_290H_ALT:
-        case JD79668_384_ALT:
-            return true;
-        default:
-            return false;
-    }
-}
+// 2.13寸 JD79668 2bpp 三色型号已随 Flash 精简移除, 固件内不再有 2bpp 型号
 
 // 面板物理竖装、实际横屏观看的型号: 返回 GFX_Rotate (0/1/2/3 = 0/90/180/270)
 static uint8_t epd_model_rotation(epd_model_t* epd) {
@@ -122,15 +105,21 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     // 用执行时的最新时间/模式, 避免排队后画出旧界面
     uint32_t now = timestamp();
 
+    // 与参考固件调度器一致: 时钟每分钟局刷; 整点(timestamp % 3600 == 0)及强制重绘全刷。
+    bool is_clock = p_epd->config.display_mode == MODE_CLOCK;
+    bool want_partial = event->partial && is_clock && !event->force_full && (now % 3600 != 0);
     EPD_GPIO_Init();
+    // 必须在 epd_init 前告知驱动本次是否局刷: 局刷走免软复位的模拟配置分支
+    bool partial_ready = SSD16xx_SetPartialRefresh(is_clock && want_partial);
     epd_model_t* epd = epd_init((epd_model_id_t)p_epd->config.model_id);
+    p_epd->epd = epd;  // 供断连/切模式/BLE 命令正确结束局刷会话
     uint8_t rotation = epd_model_rotation(epd);
     bool rot90 = (rotation & 1) != 0;
     // 0x18 与东山固件一致: 窗口 X+8 后可见列 8..129 全部可用, 排版满幅 250x122, 无四周间隙
     bool full_bleed = epd->id == SSD1680_213_LANDSCAPE_CCW;
     gui_data_t data = {
         .mode = (display_mode_t)p_epd->config.display_mode,
-        .color = epd_model_is_2bpp(epd) ? COLOR_BWRY : epd->color,
+        .color = epd->color,
         // 旋转时排版尺寸取横屏(长边 x 可见短边), 面板仍按 128x250 初始化
         .width = rot90 ? (full_bleed ? epd->height : epd->height - 4) : epd->width,  // 旧方案左右各留 2px
         .height = rot90 ? (full_bleed ? epd->width - 6 : 119) : epd->height,         // 旧方案下移 9px(6+3 余量)
@@ -152,11 +141,36 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     uint32_t err_code = sd_ble_gap_device_name_get((uint8_t*)data.ssid, &dev_name_len);
     if (err_code == NRF_SUCCESS && dev_name_len > 0) data.ssid[dev_name_len] = '\0';
 
+    // 0x18 时钟局刷 (与东山参考固件相同): 当前画面写 0x24, 上一分钟画面写 0x26,
+    // 由 SSD1680 做新旧帧差分, 整屏只更新变化的笔画。无需区域窗口或全帧缓存。
+    bool use_partial = full_bleed && is_clock && partial_ready;
+    if (full_bleed && is_clock) {
+        SSD16xx_SetPartialRefresh(use_partial);
+        SSD16xx_SetPartialFrameMode(epd, use_partial ? 1 : 0);
+    } else {
+        SSD16xx_SetPartialRefresh(false);
+        SSD16xx_SetPartialFrameMode(epd, 0);
+    }
+
     DrawGUI(&data, (buffer_callback)epd->drv->write_image, epd);
+    if (use_partial) {
+        // 第二遍只重绘"上一分钟": 顶部日期/温度等保持当前值, 与参考固件做法一致
+        data.timestamp = now - 60;
+        SSD16xx_SetPartialFrameMode(epd, 2);
+        DrawGUI(&data, (buffer_callback)epd->drv->write_image, epd);
+        SSD16xx_SetPartialFrameMode(epd, 1);
+    }
     epd->drv->refresh(epd);
-    epd->drv->sleep(epd);
-    nrf_delay_ms(200);  // for sleep
-    EPD_GPIO_Uninit();
+    SSD16xx_SetPartialFrameMode(epd, 0);
+
+    if (full_bleed && is_clock) {
+        // 局刷/全刷后都保持面板供电与 RST 高, 仅释放 SPI; 下次定时更新免复位
+        EPD_GPIO_UninitEx(true);
+    } else {
+        epd->drv->sleep(epd);
+        nrf_delay_ms(200);  // for sleep
+        EPD_GPIO_Uninit();
+    }
 
     m_gui_pending = false;
     app_feed_wdt();
@@ -169,6 +183,7 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
  */
 static void on_connect(ble_epd_t* p_epd, ble_evt_t* p_ble_evt) {
     p_epd->conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
+    EPD_LED_SetEnabled(true);  // 连接期间允许 LED 指示
     EPD_GPIO_Init();
 }
 
@@ -180,6 +195,7 @@ static void on_connect(ble_epd_t* p_epd, ble_evt_t* p_ble_evt) {
 static void on_disconnect(ble_epd_t* p_epd, ble_evt_t* p_ble_evt) {
     UNUSED_PARAMETER(p_ble_evt);
     p_epd->conn_handle = BLE_CONN_HANDLE_INVALID;
+    EPD_LED_SetEnabled(false);  // 断开后 LED 保持熄灭, 定时局刷不闪灯
     if (p_epd->epd) {
         p_epd->epd->drv->sleep(p_epd->epd);
         nrf_delay_ms(200);  // for sleep
@@ -187,8 +203,19 @@ static void on_disconnect(ble_epd_t* p_epd, ble_evt_t* p_ble_evt) {
     EPD_GPIO_Uninit();
 }
 
+static void epd_prepare_non_clock(ble_epd_t* p_epd) {
+    if (p_epd->config.display_mode != MODE_CLOCK) return;
+    epd_model_t* epd = p_epd->epd;
+    EPD_GPIO_Init();
+    if (!epd) epd = epd_init((epd_model_id_t)p_epd->config.model_id);
+    SSD16xx_ReleasePartial(epd);
+    EPD_GPIO_Uninit();
+}
+
 static void epd_update_display_mode(ble_epd_t* p_epd, display_mode_t mode) {
     if (p_epd->config.display_mode != mode) {
+        // 离开时钟: 结束局刷会话并断电, 否则下一次 init 会误以为面板仍保持唤醒
+        if (p_epd->config.display_mode == MODE_CLOCK && mode != MODE_CLOCK) epd_prepare_non_clock(p_epd);
         p_epd->config.display_mode = mode;
         epd_config_write(&p_epd->config);
     }
@@ -670,7 +697,8 @@ void ble_epd_on_timer(ble_epd_t* p_epd, uint32_t timestamp, bool force_update) {
     if (force_update || (p_epd->config.display_mode == MODE_CALENDAR && timestamp % 86400 == 0) ||
         (p_epd->config.display_mode == MODE_CLOCK && timestamp % 60 == 0)) {
         if (m_gui_pending) return;  // 上一次刷新还没执行完, 不再排队
-        epd_gui_update_event_t event = {p_epd, timestamp};
+        // force_update 可能来自对时/切模式/列表提交: 这些都需要全刷重建
+        epd_gui_update_event_t event = {p_epd, timestamp, !force_update, force_update};
         if (app_sched_event_put(&event, sizeof(epd_gui_update_event_t), epd_gui_update) == NRF_SUCCESS)
             m_gui_pending = true;
     }

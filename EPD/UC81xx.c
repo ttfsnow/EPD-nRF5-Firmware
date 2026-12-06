@@ -30,15 +30,6 @@ static void UC81xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t 
                       x / 256, x % 256, (x + w - 1) / 256, (x + w - 1) % 256, y / 256, y % 256, (y + h - 1) / 256,
                       (y + h - 1) % 256, 0x01);
             break;
-        case DRV_IC_JD79653:
-            // JD79653 兼容小屏: 0x83 七字节窗口 (x/xe 8 位, PTIN=1)
-            {
-                uint16_t xe = (x + w - 1) | 0x0007;  // byte boundary inclusive (last byte)
-                x &= 0xFFF8;                         // byte boundary
-                EPD_Write(0x83,                      // partial window
-                          x % 256, xe % 256, y / 256, y % 256, (y + h - 1) / 256, (y + h - 1) % 256, 0x01);
-            }
-            break;
         default: {
             uint16_t xe = (x + w - 1) | 0x0007;  // byte boundary inclusive (last byte)
             uint16_t ye = y + h - 1;
@@ -66,61 +57,7 @@ static void UC81xx_InitByIc(epd_model_t* epd);
 
 void UC81xx_Init(epd_model_t* epd) {
     EPD_Reset(true, 50);
-    switch (epd->id) {
-        // 2.13寸 三色 候选初始化方案 (命令序列取自商用固件 v1.10 小屏版)
-        case JD79668_213_MINI:
-            EPD_Write(UC81xx_PSR, 0x0F, 0x29);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        case JD79668_213_FULL:
-        // 以下小屏三色 (2.66/2.9寸等) 复用同一套 FULL 初始化序列, 尺寸取自型号定义
-        case JD79668_266_FULL:
-        case JD79668_266_FULL_B:
-        case JD79668_290_FULL:
-            EPD_Write(0x4D, 0x78);
-            EPD_Write(UC81xx_PSR, 0x0F, 0x29);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(UC81xx_PWR, 0x07, 0x00);
-            EPD_Write(UC81xx_PFS, 0x10, 0x54, 0x44);
-            EPD_Write(UC81xx_BTST, 0x05, 0x00, 0x3F, 0x0A, 0x25, 0x12, 0x1A);
-            EPD_Write(UC81xx_TCON, 0x02, 0x02);
-            EPD_Write(UC81xx_PLL, 0x08);
-            EPD_Write(0xE7, 0x1C);
-            EPD_Write(UC81xx_PWS, 0x22);
-            EPD_Write(0xB4, 0xD0);
-            EPD_Write(0xB5, 0x03);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        case JD79668_213_ALT:
-        // 以下小屏三色 (184x360 / 2.9 HD / 184x384) 复用同一套 ALT 初始化序列
-        case JD79668_266H_ALT:
-        case JD79668_290H_ALT:
-        case JD79668_384_ALT:
-            EPD_Write(0x4D, 0x78);
-            EPD_Write(UC81xx_PSR, 0x0F, 0x09);
-            EPD_Write(UC81xx_CDI, 0x37);
-            EPD_Write(UC81xx_PWR, 0x07, 0x00, 0x22, 0x78, 0x0A, 0x22);
-            EPD_Write(UC81xx_PFS, 0x10, 0x54, 0x44);
-            EPD_Write(UC81xx_BTST, 0x0F, 0x0A, 0x2F, 0x25, 0x22, 0x2E, 0x21);
-            EPD_Write(UC81xx_TSE, 0x00);
-            EPD_Write(UC81xx_TCON, 0x02, 0x02);
-            EPD_Write(UC81xx_PLL, 0x08);
-            EPD_Write(UC81xx_GSST, 0x00, 0x00, 0x00, 0x00);
-            EPD_Write(0xE7, 0x1C);
-            EPD_Write(UC81xx_PWS, 0x22);
-            EPD_Write(UC81xx_CCSET, 0x00);
-            EPD_Write(0xB4, 0xD0);
-            EPD_Write(0xB5, 0x03);
-            EPD_Write(0xE9, 0x01);
-            EPD_Write(UC81xx_TRES, epd->width / 256, epd->width % 256, epd->height / 256, epd->height % 256);
-            break;
-        default:
-            UC81xx_InitByIc(epd);
-            break;
-    }
+    UC81xx_InitByIc(epd);
     UC81xx_PowerOn(epd);
     UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 }
@@ -169,13 +106,6 @@ static void UC81xx_InitByIc(epd_model_t* epd) {
             EPD_Write(UC81xx_PWS, 0x00);
             EPD_Write(0xE9, 0x01);
             EPD_Write(UC81xx_PLL, 0x08);
-            break;
-        case DRV_IC_JD79653:
-            // JD79653 兼容小屏 (取自商用固件 v1.10 小屏版): PSR/CDI 按颜色, 黑白加 PWS, TRES 3 字节
-            EPD_Write(UC81xx_PSR, epd->color == COLOR_BWR ? 0x0F : 0x1F);
-            EPD_Write(UC81xx_CDI, epd->color == COLOR_BWR ? 0x77 : 0x97);
-            if (epd->color != COLOR_BWR) EPD_Write(UC81xx_PWS, 0x00);
-            EPD_Write(UC81xx_TRES, epd->width % 256, epd->height / 256, epd->height % 256);
             break;
         default:
             EPD_Write(UC81xx_PSR, epd->color == COLOR_BWR ? 0x0F : 0x1F);
@@ -307,37 +237,6 @@ void JD79668_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16
     }
 }
 
-// JD79653 带窗口数据: 0x14 = DTM1, 0x15 = DTM2, 载荷为 x/y/w/h 各 16 位大端
-static void JD79653_WriteWin(uint16_t cmd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
-    EPD_Write(cmd, x >> 8, x & 0xff, y >> 8, y & 0xff, w >> 8, w & 0xff, h >> 8, h & 0xff);
-}
-
-void JD79653_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_t x, uint16_t y, uint16_t w,
-                        uint16_t h) {
-    uint16_t wb = (w + 7) / 8;  // width bytes, bitmaps are padded
-    x -= x % 8;                 // byte boundary
-    w = wb * 8;                 // byte boundary
-    if (x + w > epd->width || y + h > epd->height) return;
-
-    EPD_WriteCmd(UC81xx_PTIN);  // partial in
-    UC81xx_SetWindow(epd, x, y, w, h);
-
-    JD79653_WriteWin(0x14, x, y, w, h);  // DTM1 with window
-    for (uint16_t i = 0; i < h; i++) {
-        for (uint16_t j = 0; j < wb; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
-    }
-    JD79653_WriteWin(0x15, x, y, w, h);  // DTM2 with window
-    for (uint16_t i = 0; i < h; i++) {
-        for (uint16_t j = 0; j < wb; j++) {
-            if (epd->color == COLOR_BWR)
-                EPD_WriteByte(color ? color[j + i * wb] : 0xFF);
-            else
-                EPD_WriteByte(black[j + i * wb]);
-        }
-    }
-    EPD_WriteCmd(UC81xx_PTOUT);  // partial out
-}
-
 void UC81xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_t x, uint16_t y, uint16_t w,
                        uint16_t h) {
     switch (epd->ic) {
@@ -347,9 +246,6 @@ void UC81xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
         case DRV_IC_JD79668:
         case DRV_IC_JD79665:
             JD79668_WriteImage(epd, black, color, x, y, w, h);
-            break;
-        case DRV_IC_JD79653:
-            JD79653_WriteImage(epd, black, color, x, y, w, h);
             break;
         default:
             UC8176_WriteImage(epd, black, color, x, y, w, h);
@@ -418,34 +314,7 @@ const epd_model_t epd_uc8179_750_bw = {UC8179_750_BW, COLOR_BW, &epd_drv_uc81xx,
 const epd_model_t epd_uc8179_750_bwr = {UC8179_750_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_UC8179, 800, 480};
 // JD79668 400x300 Black/White/Red/Yellow
 const epd_model_t epd_jd79668_420_bwry = {JD79668_420_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79668, 400, 300};
-// JD79668 128x250 (2.13寸) Black/White/Red, 盒马/阿里三色价签 (nRF52811)
-// RAM 宽度 128 (可见 122), 2bpp 数据, 刷新时序同 JD79668
-// 无专属初始化: 落 UC81xx_InitByIc 复用 IC 通用时序(源自 4.2 四色), 故名"兜底"
-const epd_model_t epd_jd79668_213_fallback = {JD79668_213_FALLBACK, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-// 2.13寸 128x250 三色 候选初始化方案 (命令序列取自商用固件, 逐个实测挑选)
-const epd_model_t epd_jd79668_213_mini = {JD79668_213_MINI, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-const epd_model_t epd_jd79668_213_full = {JD79668_213_FULL, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
-const epd_model_t epd_jd79668_213_alt = {JD79668_213_ALT, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 250};
 // JD79665 800x480 Black/White/Red/Yellow
 const epd_model_t epd_jd79665_750_bwry = {JD79665_750_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79665, 800, 480};
 // JD79665 648x480 Black/White/Red/Yellow
 const epd_model_t epd_jd79665_583_bwry = {JD79665_583_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79665, 648, 480};
-
-// ============ 小屏扩展 (取自商用固件 v1.10 小屏版 demo/EPD-nRF52811-small.hex, 型号编号与其一致) ============
-// JD79668 兼容 2bpp 三色, 复用 0x14(FULL) / 0x15(ALT) 初始化序列
-const epd_model_t epd_jd79668_266_full = {JD79668_266_FULL, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 152, 296};
-const epd_model_t epd_jd79668_266_full_b = {JD79668_266_FULL_B, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 152, 296};
-const epd_model_t epd_jd79668_290_full = {JD79668_290_FULL, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 128, 296};
-const epd_model_t epd_jd79668_266h_alt = {JD79668_266H_ALT, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 184, 360};
-const epd_model_t epd_jd79668_290h_alt = {JD79668_290H_ALT, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 168, 384};
-const epd_model_t epd_jd79668_384_alt = {JD79668_384_ALT, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79668, 184, 384};
-// JD79653 兼容 1bpp (PSR/CDI 按颜色自动配置, 0x83 七字节窗口)
-const epd_model_t epd_jd79653_213_bwr = {JD79653_213_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79653, 128, 250};
-const epd_model_t epd_jd79653_213_bw = {JD79653_213_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_JD79653, 128, 250};
-const epd_model_t epd_jd79653_154_bwr = {JD79653_154_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79653, 104, 212};
-const epd_model_t epd_jd79653_154_bw = {JD79653_154_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_JD79653, 104, 212};
-const epd_model_t epd_jd79653_266_bwr = {JD79653_266_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79653, 152, 296};
-const epd_model_t epd_jd79653_266_bw = {JD79653_266_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_JD79653, 152, 296};
-const epd_model_t epd_jd79653_290_bwr = {JD79653_290_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79653, 128, 296};
-const epd_model_t epd_jd79653_290_bw = {JD79653_290_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_JD79653, 128, 296};
-const epd_model_t epd_jd79653_35_bwr = {JD79653_35_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_JD79653, 184, 384};

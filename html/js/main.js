@@ -33,16 +33,10 @@ const EpdCmd = {
 const canvasSizes = [
   { name: '1.54_152_152', width: 152, height: 152 },
   { name: '1.54_200_200', width: 200, height: 200 },
-  { name: '2.13_104_212', width: 104, height: 212 },
   { name: '2.13_122_250', width: 122, height: 250 },
   { name: '2.13_128_250', width: 128, height: 250 },
   { name: '2.13_250_122', width: 250, height: 122 },
-  { name: '2.66_152_296', width: 152, height: 296 },
-  { name: '2.66_184_360', width: 184, height: 360 },
-  { name: '2.9_128_296', width: 128, height: 296 },
-  { name: '2.9_168_384', width: 168, height: 384 },
   { name: 'small_240_360', width: 240, height: 360 },
-  { name: '3.5_184_384', width: 184, height: 384 },
   { name: '3.5_360_600', width: 360, height: 600 },
   { name: '3.7_240_416', width: 240, height: 416 },
   { name: '3.7_280_480', width: 280, height: 480 },
@@ -164,11 +158,22 @@ async function setDriver() {
   await write(EpdCmd.INIT, document.getElementById("epddriver").value);
 }
 
-async function syncTime(mode) {
-  if (mode === 2) {
-    if (!confirm('提醒：时钟模式目前使用全刷实现，此功能目前多用于修复老化屏残影问题，不建议长期开启，是否继续？')) return;
+// 时间值转秒级时间戳: 空串 = 当前时间; 'YYYY-MM-DDTHH:mm[:ss]' = 按本地时区解析
+function localTimestamp(value) {
+  if (!value) return Math.floor(new Date().getTime() / 1000);
+  const t = new Date(value).getTime();
+  return isNaN(t) ? null : Math.floor(t / 1000);
+}
+
+async function syncTime(mode, customValue) {
+  const timestamp = localTimestamp(customValue);
+  if (timestamp === null) {
+    addLog("自定义时间格式无效！");
+    return;
   }
-  const timestamp = new Date().getTime() / 1000;
+  if (mode === 2 && !customValue) {
+    if (!confirm('时钟模式：每分钟只局部刷新分钟数字（不闪屏），整点自动全刷清残影，可长期开启。是否继续？')) return;
+  }
   const data = new Uint8Array([
     (timestamp >> 24) & 0xFF,
     (timestamp >> 16) & 0xFF,
@@ -178,9 +183,24 @@ async function syncTime(mode) {
     mode
   ]);
   if (await write(EpdCmd.SET_TIME, data)) {
-    addLog("时间已同步！");
+    addLog(customValue ? "自定义时间已同步！" : "时间已同步！");
     addLog("屏幕刷新完成前请不要操作。");
   }
+}
+
+// 「显示」页时间设置: 按输入框时间同步(留空 = 当前时间), 模式取右侧下拉
+async function syncCustomTime() {
+  await syncTime(parseInt(document.getElementById("customTimeMode").value),
+                 document.getElementById("customTime").value);
+}
+
+// 把自定义时间输入框默认填成当前本地时间(精确到秒), 方便在其基础上微调
+function fillCustomTimeNow() {
+  const el = document.getElementById("customTime");
+  if (!el || el.value) return;
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  el.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
 async function clearScreen() {
@@ -876,4 +896,5 @@ document.body.onload = () => {
   initEventHandlers();
   updateButtonStatus();
   checkDebugMode();
+  fillCustomTimeNow();
 }
