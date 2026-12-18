@@ -30,30 +30,17 @@ const EpdCmd = {
   CFG_ERASE: 0x99,
 };
 
+// 画布尺寸与「设备 → 屏幕型号」中的 data-size 一一对应，仅保留固件实际支持的型号尺寸
 const canvasSizes = [
-  { name: '1.54_152_152', width: 152, height: 152 },
-  { name: '1.54_200_200', width: 200, height: 200 },
-  { name: '2.13_122_250', width: 122, height: 250 },
-  { name: '2.13_128_250', width: 128, height: 250 },
   { name: '2.13_250_122', width: 250, height: 122 },
+  { name: '2.13_128_250', width: 128, height: 250 },
   { name: 'small_240_360', width: 240, height: 360 },
-  { name: '3.5_360_600', width: 360, height: 600 },
-  { name: '3.7_240_416', width: 240, height: 416 },
-  { name: '3.7_280_480', width: 280, height: 480 },
-  { name: '3.97_800_480', width: 800, height: 480 },
-  { name: '3.98_768_552', width: 768, height: 552 },
   { name: '4.2_400_300', width: 400, height: 300 },
-  { name: '5.79_792_272', width: 792, height: 272 },
   { name: '5.83_600_448', width: 600, height: 448 },
   { name: '5.83_648_480', width: 648, height: 480 },
   { name: '7.5_640_384', width: 640, height: 384 },
   { name: '7.5_800_480', width: 800, height: 480 },
   { name: '7.5_880_528', width: 880, height: 528 },
-  { name: '10.2_960_640', width: 960, height: 640 },
-  { name: '10.85_1360_480', width: 1360, height: 480 },
-  { name: '11.6_960_640', width: 960, height: 640 },
-  { name: '4.0E6_600_400', width: 600, height: 400 },
-  { name: '7.3E6_800_480', width: 800, height: 480 },
 ];
 
 function hex2bytes(hex) {
@@ -322,13 +309,13 @@ async function sendimg() {
     return;
   }
 
-  const canvasSize = document.getElementById('canvasSize').value;
+  const canvasModel = document.getElementById('canvasSize').value;
   const ditherMode = document.getElementById('ditherMode').value;
   const epdDriverSelect = document.getElementById('epddriver');
   const selectedOption = epdDriverSelect.options[epdDriverSelect.selectedIndex];
 
-  if (selectedOption.getAttribute('data-size') !== canvasSize) {
-    if (!confirm("警告：画布尺寸和驱动不匹配，是否继续？")) return;
+  if (epdDriverSelect.value !== canvasModel) {
+    if (!confirm("警告：画布型号和驱动不匹配，是否继续？")) return;
   }
   if (selectedOption.getAttribute('data-color') !== ditherMode) {
     if (!confirm("警告：颜色模式和驱动不匹配，是否继续？")) return;
@@ -769,10 +756,39 @@ function updateImage() {
   image.src = URL.createObjectURL(imageFile.files[0]);
 }
 
+// 用「设备 → 屏幕型号」构建画布尺寸选项：每个型号一个选项，不再把同尺寸屏幕合并
+function initCanvasSizeOptions() {
+  const drvSel = document.getElementById('epddriver');
+  const sizeSel = document.getElementById('canvasSize');
+  if (!drvSel || !sizeSel) return;
+  sizeSel.innerHTML = '';
+  Array.from(drvSel.options).forEach(opt => {
+    const size = canvasSizes.find(s => s.name === opt.getAttribute('data-size'));
+    const el = document.createElement('option');
+    el.value = opt.value;
+    el.textContent = `${opt.textContent.replace('★推荐', '★ 推荐').trim()}${size ? ` (${size.width}×${size.height})` : ''}`;
+    el.dataset.size = opt.getAttribute('data-size');
+    el.dataset.color = opt.getAttribute('data-color');
+    sizeSel.appendChild(el);
+  });
+}
+
 function updateCanvasSize() {
-  const selectedSizeName = document.getElementById('canvasSize').value;
-  const selectedSize = canvasSizes.find(size => size.name === selectedSizeName);
-  if (!selectedSize || !canvas) return;
+  const sizeSel = document.getElementById('canvasSize');
+  const opt = sizeSel && sizeSel.options[sizeSel.selectedIndex];
+  if (!opt || !canvas) return;
+  const selectedSize = canvasSizes.find(size => size.name === opt.dataset.size);
+  if (!selectedSize) return;
+
+  // 画布尺寸选项与设备型号一一对应：切换画布即同步设备型号 + 颜色模式
+  const drvSel = document.getElementById('epddriver');
+  if (drvSel && drvSel.value !== opt.value) {
+    drvSel.value = opt.value;
+    if (window.UI) UI.applyModelLabel();
+    addLog(`已切换屏幕型号：${opt.textContent}`);
+  }
+  const color = opt.dataset.color;
+  if (color) document.getElementById('ditherMode').value = color;
 
   canvas.width = selectedSize.width;
   canvas.height = selectedSize.height;
@@ -783,16 +799,18 @@ function updateCanvasSize() {
     console.warn('updateImage:', e);
   }
   if (window.UI) UI.syncCanvasInfo();
+  if (window.tplOnCanvasResize) window.tplOnCanvasResize();
 }
 
 function updateDitcherOptions() {
   const epdDriverSelect = document.getElementById('epddriver');
   const selectedOption = epdDriverSelect.options[epdDriverSelect.selectedIndex];
+  if (!selectedOption) return;
   const colorMode = selectedOption.getAttribute('data-color');
-  const canvasSize = selectedOption.getAttribute('data-size');
 
   if (colorMode) document.getElementById('ditherMode').value = colorMode;
-  if (canvasSize) document.getElementById('canvasSize').value = canvasSize;
+  const sizeSel = document.getElementById('canvasSize');
+  if (sizeSel) sizeSel.value = epdDriverSelect.value;
 
   updateCanvasSize(); // always update image
 }
@@ -897,4 +915,6 @@ document.body.onload = () => {
   updateButtonStatus();
   checkDebugMode();
   fillCustomTimeNow();
+  initCanvasSizeOptions();
+  updateDitcherOptions();  // 页面加载时即让画布尺寸/颜色与默认型号一致
 }

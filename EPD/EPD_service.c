@@ -93,6 +93,12 @@ static uint8_t epd_model_rotation(epd_model_t* epd) {
     }
 }
 
+// 支持时钟模式局刷的型号: 2.13 横屏逆时针(0x18) + 4.2 寸 SSD1619(0x04/0x02) + 4.2 寸 UC8176(0x01/0x03)
+static bool epd_partial_model(epd_model_t* epd) {
+    return epd->id == SSD1680_213_LANDSCAPE_CCW || epd->id == SSD1619_420_BW || epd->id == SSD1619_420_BWR ||
+           epd->id == UC8176_420_BW || epd->id == UC8176_420_BWR;
+}
+
 static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     epd_gui_update_event_t* event = (epd_gui_update_event_t*)p_event_data;
     ble_epd_t* p_epd = event->p_epd;
@@ -110,16 +116,23 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     bool want_partial = event->partial && is_clock && !event->force_full && (now % 3600 != 0);
     EPD_GPIO_Init();
     // 必须在 epd_init 前告知驱动本次是否局刷: 局刷走免软复位的模拟配置分支
-    bool partial_ready = SSD16xx_SetPartialRefresh(is_clock && want_partial);
+    bool partial_ready = EPD_SetPartialRefresh((epd_model_id_t)p_epd->config.model_id, is_clock && want_partial);
     epd_model_t* epd = epd_init((epd_model_id_t)p_epd->config.model_id);
     p_epd->epd = epd;  // 供断连/切模式/BLE 命令正确结束局刷会话
     uint8_t rotation = epd_model_rotation(epd);
     bool rot90 = (rotation & 1) != 0;
     // 0x18 与东山固件一致: 窗口 X+8 后可见列 8..129 全部可用, 排版满幅 250x122, 无四周间隙
     bool full_bleed = epd->id == SSD1680_213_LANDSCAPE_CCW;
+    // 4.2 SSD1619 / UC8176 时钟局刷同样按双帧差分执行; 局刷期间禁止休眠/复位, 保持面板供电
+    bool partial_model = epd_partial_model(epd);
+    bool use_partial = partial_model && is_clock && partial_ready;
     gui_data_t data = {
         .mode = (display_mode_t)p_epd->config.display_mode,
-        .color = epd->color,
+        // 4.2 三色屏局刷借用红色 RAM 存旧帧, 时钟界面按黑白渲染(红色元素显示为黑色),
+        // 保证黑/白两帧差分逻辑完整; 2.13 紧凑时钟本身不含红色, 保持原 3c 渲染不变
+        .color = (use_partial && epd->id != SSD1680_213_LANDSCAPE_CCW && epd->color == COLOR_BWR)
+                     ? COLOR_BW
+                     : epd->color,
         // 旋转时排版尺寸取横屏(长边 x 可见短边), 面板仍按 128x250 初始化
         .width = rot90 ? (full_bleed ? epd->height : epd->height - 4) : epd->width,  // 旧方案左右各留 2px
         .height = rot90 ? (full_bleed ? epd->width - 6 : 119) : epd->height,         // 旧方案下移 9px(6+3 余量)
@@ -141,29 +154,29 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     uint32_t err_code = sd_ble_gap_device_name_get((uint8_t*)data.ssid, &dev_name_len);
     if (err_code == NRF_SUCCESS && dev_name_len > 0) data.ssid[dev_name_len] = '\0';
 
-    // 0x18 时钟局刷 (与东山参考固件相同): 当前画面写 0x24, 上一分钟画面写 0x26,
-    // 由 SSD1680 做新旧帧差分, 整屏只更新变化的笔画。无需区域窗口或全帧缓存。
-    bool use_partial = full_bleed && is_clock && partial_ready;
-    if (full_bleed && is_clock) {
-        SSD16xx_SetPartialRefresh(use_partial);
-        SSD16xx_SetPartialFrameMode(epd, use_partial ? 1 : 0);
+    // 时钟局刷: 当前画面写新帧 RAM, 上一分钟画面写旧帧 RAM, 由面板做新旧帧差分,
+    // 整屏只更新变化的笔画。无需区域窗口或全帧缓存。
+    // (SSD16xx: 新帧 0x24 / 旧帧 0x26; UC8176 黑白模式: 新帧 DTM2 / 旧帧 DTM1)
+    if (partial_model && is_clock) {
+        EPD_SetPartialRefresh(epd->id, use_partial);
+        EPD_SetPartialFrameMode(epd, use_partial ? 1 : 0);
     } else {
-        SSD16xx_SetPartialRefresh(false);
-        SSD16xx_SetPartialFrameMode(epd, 0);
+        EPD_SetPartialRefresh(epd->id, false);
+        EPD_SetPartialFrameMode(epd, 0);
     }
 
     DrawGUI(&data, (buffer_callback)epd->drv->write_image, epd);
     if (use_partial) {
         // 第二遍只重绘"上一分钟": 顶部日期/温度等保持当前值, 与参考固件做法一致
         data.timestamp = now - 60;
-        SSD16xx_SetPartialFrameMode(epd, 2);
+        EPD_SetPartialFrameMode(epd, 2);
         DrawGUI(&data, (buffer_callback)epd->drv->write_image, epd);
-        SSD16xx_SetPartialFrameMode(epd, 1);
+        EPD_SetPartialFrameMode(epd, 1);
     }
     epd->drv->refresh(epd);
-    SSD16xx_SetPartialFrameMode(epd, 0);
+    EPD_SetPartialFrameMode(epd, 0);
 
-    if (full_bleed && is_clock) {
+    if (partial_model && is_clock) {
         // 局刷/全刷后都保持面板供电与 RST 高, 仅释放 SPI; 下次定时更新免复位
         EPD_GPIO_UninitEx(true);
     } else {
@@ -208,7 +221,7 @@ static void epd_prepare_non_clock(ble_epd_t* p_epd) {
     epd_model_t* epd = p_epd->epd;
     EPD_GPIO_Init();
     if (!epd) epd = epd_init((epd_model_id_t)p_epd->config.model_id);
-    SSD16xx_ReleasePartial(epd);
+    EPD_ReleasePartial(epd);
     EPD_GPIO_Uninit();
 }
 

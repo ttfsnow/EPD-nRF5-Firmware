@@ -8,7 +8,7 @@
 	<title>TTF墨水屏助手</title>
 	<link rel="shortcut icon" type="image/png" href="favicon.png">
 	<link rel="apple-touch-icon" href="favicon-180.png">
-	<link rel="stylesheet" href="css/main.css?v=20261023a">
+	<link rel="stylesheet" href="css/main.css?v=20261218a">
 </head>
 
 <body>
@@ -66,7 +66,7 @@
 					<ol>
 						<li>点右上角「连接设备」</li>
 						<li>到「设备 → 屏幕型号」选你的屏，点「应用」</li>
-						<li>回这里点「显示日历」，或到「内容」页发图 / 发清单</li>
+						<li>回这里点「显示日历」，或到「内容」页发图片 / 模板</li>
 					</ol>
 					<p class="muted">型号只写进板子一次，掉电不丢。</p>
 				</section>
@@ -95,7 +95,7 @@
 				<div class="tabpane active" data-pane="content">
 					<div class="segmented" id="contentTabs">
 						<button type="button" class="seg active" data-sub="picture">图片</button>
-						<button type="button" class="seg" data-sub="list">待办 / 课表</button>
+						<button type="button" class="seg" data-sub="template">模板</button>
 						<button type="button" class="seg" data-sub="price">价签</button>
 					</div>
 
@@ -109,32 +109,8 @@
 
 							<div class="grid-2">
 								<label class="field">
-									<span>画布尺寸</span>
-									<select id="canvasSize" onchange="updateCanvasSize()">
-										<option value="1.54_152_152">1.54 (152x152)</option>
-										<option value="1.54_200_200">1.54 (200x200)</option>
-																				<option value="2.13_122_250">2.13 (122x250)</option>
-										<option value="2.13_128_250">2.13 (128x250)</option>
-										<option value="2.13_250_122">2.13 (250x122, 横屏)</option>
-																																																		<option value="small_240_360">小屏 (240x360)</option>
-																				<option value="3.5_360_600">3.5 (360x600)</option>
-										<option value="3.7_240_416">3.7 (240x416)</option>
-										<option value="3.7_280_480">3.7 (280x480)</option>
-										<option value="3.97_800_480">3.97 (800x480)</option>
-										<option value="3.98_768_552">3.98 (768x552)</option>
-										<option value="4.2_400_300" selected>4.2 (400x300)</option>
-										<option value="5.79_792_272">5.79 (792x272)</option>
-										<option value="5.83_600_448">5.83 (600x448)</option>
-										<option value="5.83_648_480">5.83 (648x480)</option>
-										<option value="7.5_640_384">7.5 (640x384)</option>
-										<option value="7.5_800_480">7.5 (800x480)</option>
-										<option value="7.5_880_528">7.5 (880x528)</option>
-										<option value="10.2_960_640">10.2 (960x640)</option>
-										<option value="10.85_1360_480">10.85 (1360x480)</option>
-										<option value="11.6_960_640">11.6 (960x640)</option>
-										<option value="4.0E6_600_400">4.0E6 (600x400)</option>
-										<option value="7.3E6_800_480">7.3E6 (800x480)</option>
-									</select>
+									<span>画布尺寸 / 屏幕型号</span>
+									<select id="canvasSize" onchange="updateCanvasSize()"></select>
 								</label>
 
 								<label class="field">
@@ -343,41 +319,36 @@
 						</section>
 					</div>
 
-					<!-- 待办 / 课表 -->
-					<div class="subpane" data-subpane="list">
+					<!-- 模板 -->
+					<div class="subpane" data-subpane="template">
 						<section class="card">
 							<div class="card-head">
-								<h2>待办 / 课程表</h2>
-								<span class="muted">存在设备里，掉电不丢</span>
+								<h2>模板</h2>
+								<span class="muted">选择模板，填写变量，生成到画布后发送</span>
 							</div>
-							<div class="grid-2">
-								<label class="field">
-									<span>类型</span>
-									<select id="listType">
-										<option value="todo">待办事项</option>
-										<option value="timetable">课程表</option>
-									</select>
-								</label>
-								<div class="field">
-									<span>示例</span>
-									<div class="row">
-										<button type="button" class="btn ghost" onclick="listInsertTemplate('todo')">待办示例</button>
-										<button type="button" class="btn ghost" onclick="listInsertTemplate('timetable')">课表示例</button>
+							<div class="tpl-type-grid" id="tplTypeGrid"></div>
+							<div class="tpl-layout">
+								<div class="tpl-form">
+									<div class="tpl-form-head">
+										<b id="tplTitle">待办事项</b>
+										<span class="muted" id="tplDesc"></span>
 									</div>
+									<div class="tpl-fields" id="tplFields"></div>
+									<div class="row wrap tpl-actions">
+										<button type="button" class="btn ghost" onclick="tplFillDefaults()">填充默认值</button>
+										<button type="button" class="btn ghost" onclick="tplClearVars()">清空变量</button>
+										<button type="button" class="btn primary" onclick="tplRenderToCanvas()">生成到画布</button>
+									</div>
+									<p class="muted">模板按当前画布尺寸自动排版；生成后自动切到「图片」页，点「发送到设备」即可。待办项前加 <code>x </code> 会显示为已完成（打勾并划线）。</p>
+								</div>
+								<div class="tpl-preview">
+									<div class="tpl-preview-head">
+										<span>实时预览</span>
+										<span class="muted" id="tplPreviewSize">400 × 300</span>
+									</div>
+									<canvas id="tplPreviewCanvas" width="400" height="300"></canvas>
 								</div>
 							</div>
-							<div class="field">
-								<span>内容（屏幕显示前 6 行，最多 10 行）</span>
-								<div class="list-rows" id="listRows"></div>
-								<div class="row" style="margin-top:8px">
-									<button type="button" class="btn ghost small" onclick="listAddRow()">＋ 添加一行</button>
-									<button type="button" class="btn ghost small" onclick="listClearRows()">清空</button>
-								</div>
-							</div>
-							<div class="row end">
-								<button type="button" class="btn primary" onclick="sendList()">发送并显示</button>
-							</div>
-							<p class="muted">时间为可选（如 09:00 或 周一）；勾选“完”的行会以红色显示在屏幕上。</p>
 						</section>
 					</div>
 
@@ -471,17 +442,8 @@
 								<span class="mode-title">时钟模式</span>
 								<span class="mode-desc">大号时间，每分钟局部刷新，整点自动全刷清残影</span>
 							</button>
-							<button type="button" class="mode-card" onclick="syncTime(3)">
-								<span class="mode-icon">✅</span>
-								<span class="mode-title">待办事项</span>
-								<span class="mode-desc">显示「内容 → 待办 / 课表」里保存的清单</span>
-							</button>
-							<button type="button" class="mode-card" onclick="syncTime(4)">
-								<span class="mode-icon">📚</span>
-								<span class="mode-title">课程表</span>
-								<span class="mode-desc">显示「内容 → 待办 / 课表」里保存的课程</span>
-							</button>
 						</div>
+						<p class="muted">待办事项、课程表请到「内容 → 模板」选择新模板，填写后生成到画布再发送到设备。</p>
 						<div class="grid-2">
 							<label class="field">
 								<span>时间设置（留空 = 同步当前时间，可自定义）</span>
@@ -492,8 +454,6 @@
 								<select id="customTimeMode">
 									<option value="1">日历模式</option>
 									<option value="2">时钟模式</option>
-									<option value="3">待办事项</option>
-									<option value="4">课程表</option>
 								</select>
 							</label>
 							<label class="field span-2">
@@ -625,9 +585,10 @@
 	<script type="text/javascript" src="js/rle.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/paint.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/crop.js?v=20261022c"></script>
-	<script type="text/javascript" src="js/main.js?v=20261022g"></script>
-	<script type="text/javascript" src="js/ui.js?v=20261022c"></script>
-	<script type="text/javascript" src="js/features.js?v=20261023b"></script>
+	<script type="text/javascript" src="js/main.js?v=20261218a"></script>
+	<script type="text/javascript" src="js/ui.js?v=20261218a"></script>
+	<script type="text/javascript" src="js/qrcode.min.js?v=20261218a"></script>
+	<script type="text/javascript" src="js/features.js?v=20261218a"></script>
 </body>
 
 </html>

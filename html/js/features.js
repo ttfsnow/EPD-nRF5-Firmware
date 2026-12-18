@@ -1,101 +1,677 @@
-/* 功能扩展：待办/课程表、价签模板、图片轮播
+/* 功能扩展：模板（待办/课程表/名片/WiFi/二维码）、价签模板、图片轮播
  * 依赖 main.js 里的 write / EpdCmd / writeImage / sendProcessed / canvas / ctx
  */
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-/* ================= 待办 / 课程表（结构化编辑） ================= */
+/* ================= 模板（待办 / 课程表 / 名片 / WiFi / 二维码） ================= */
 
 function escapeHtmlAttr(s) {
   return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
-function listAddRow(time = '', text = '', done = false) {
-  const box = document.getElementById('listRows');
-  if (!box) return;
-  if (box.children.length >= 10) { alert('最多 10 行（屏幕显示前 6 行）'); return; }
-  const row = document.createElement('div');
-  row.className = 'list-row' + (done ? ' done' : '');
-  row.innerHTML = `
-    <input class="lr-time" type="text" placeholder="09:00 / 周一" value="${escapeHtmlAttr(time)}" maxlength="10">
-    <input class="lr-text" type="text" placeholder="内容" value="${escapeHtmlAttr(text)}" maxlength="30">
-    <label class="mini" title="已完成"><input type="checkbox" class="lr-done" ${done ? 'checked' : ''}>完</label>
-    <button type="button" class="tool-btn" title="删除此行" onclick="this.parentNode.remove()">✕</button>`;
-  box.appendChild(row);
+const TPL_FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+
+// 根据当前颜色模式取模板强调色：三色/四色/六色用红色强调，黑白模式回落为黑色
+function tplPalette() {
+  const mode = document.getElementById('ditherMode')?.value || 'blackWhiteColor';
+  const hasColor = ['threeColor', 'threeColor2bpp', 'fourColor', 'sixColor'].includes(mode);
+  return { ink: '#000', white: '#fff', accent: hasColor ? '#ff0000' : '#000', hasColor };
+}
+const TPL_DAYS = [
+  { key: 'mon', label: '周一' },
+  { key: 'tue', label: '周二' },
+  { key: 'wed', label: '周三' },
+  { key: 'thu', label: '周四' },
+  { key: 'fri', label: '周五' },
+];
+
+function tplToday() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-function listClearRows() {
-  const box = document.getElementById('listRows');
-  if (box) box.innerHTML = '';
-}
-
-function listCollectLines() {
-  const lines = [];
-  document.querySelectorAll('#listRows .list-row').forEach(row => {
-    const t = row.querySelector('.lr-time').value.trim();
-    const c = row.querySelector('.lr-text').value.trim();
-    const done = row.querySelector('.lr-done').checked;
-    if (!t && !c) return;
-    let line = (t ? t + ' ' : '') + c;
-    if (done) line = 'x ' + line;
-    lines.push(line);
-  });
-  return lines;
-}
-
-function listInsertTemplate(type) {
-  const data = {
-    todo: [
-      ['08:30', '晨会', true],
-      ['09:00', '交房租', false],
-      ['12:30', '买菜 · 牛奶', false],
-      ['15:00', '和供应商对账', false],
-      ['18:30', '健身', false],
-      ['21:00', '给孩子读绘本', false]
-    ],
-    timetable: [
-      ['周一', '08:00 数学 / 10:00 英语', false],
-      ['周二', '08:00 语文 / 10:00 物理', false],
-      ['周三', '08:00 英语 / 14:00 体育', false],
-      ['周四', '08:00 数学 / 10:00 化学', false],
-      ['周五', '08:00 语文 / 15:00 班会', false]
-    ]
+function tplScheduleDefaults() {
+  return {
+    title: '课程表',
+    subtitle: '2024学年第一学期',
+    mon1: '语文', mon2: '数学', mon3: '体育', mon4: '美术', mon5: '科学', mon6: '综合', mon7: '', mon8: '',
+    tue1: '数学', tue2: '语文', tue3: '英语', tue4: '体育', tue5: '音乐', tue6: '德法', tue7: '', tue8: '俱乐部',
+    wed1: '数学', wed2: '英语', wed3: '科学', wed4: '语文', wed5: '体育', wed6: '书法', wed7: '音乐', wed8: '',
+    thu1: '语文', thu2: '数学', thu3: '信息', thu4: '劳动', thu5: '德法', thu6: '体育', thu7: '', thu8: '社团',
+    fri1: '英语', fri2: '语文', fri3: '数学', fri4: '美术', fri5: '心理', fri6: '体育', fri7: '', fri8: '',
   };
-  listClearRows();
-  document.getElementById('listType').value = type;
-  (data[type] || data.todo).forEach(r => listAddRow(r[0], r[1], r[2]));
-  if (!document.getElementById('listRows').children.length) listAddRow();
 }
 
-async function sendList() {
-  const lines = listCollectLines();
-  if (!lines.length) { alert('清单为空，先添加几行再发送'); return; }
-  const type = document.getElementById('listType').value;  // todo / timetable
-  const mode = type === 'timetable' ? 4 : 3;
+const TPL_DEFS = [
+  {
+    id: 'todo',
+    label: '待办事项',
+    desc: '标题 + 日期 + 6 条待办 + 底部寄语',
+    defaults: () => ({
+      title: '今日待办', date: tplToday(),
+      item1: '完成项目报告', item2: '回复客户邮件', item3: '团队会议 14:00',
+      item4: '代码审查', item5: '更新文档', item6: '健身锻炼',
+      footer: '专注当下，高效完成',
+    }),
+    fields: [
+      { name: 'title', label: '标题' },
+      { name: 'date', label: '日期' },
+      { name: 'item1', label: '待办 1', wide: true },
+      { name: 'item2', label: '待办 2', wide: true },
+      { name: 'item3', label: '待办 3', wide: true },
+      { name: 'item4', label: '待办 4', wide: true },
+      { name: 'item5', label: '待办 5', wide: true },
+      { name: 'item6', label: '待办 6', wide: true },
+      { name: 'footer', label: '底部寄语', wide: true },
+    ],
+    draw: tplDrawTodo,
+  },
+  {
+    id: 'schedule',
+    label: '课程表',
+    desc: '周一至周五 × 8 节课程网格',
+    defaults: tplScheduleDefaults,
+    fields: [
+      { name: 'title', label: '标题' },
+      { name: 'subtitle', label: '副标题' },
+    ],
+    editor: 'schedule',
+    draw: tplDrawSchedule,
+  },
+  {
+    id: 'card',
+    label: '个人名片',
+    desc: '姓名 / 职位 / 联系方式 / 二维码',
+    defaults: () => ({
+      name: '张三', title: '软件工程师', phone: '18888888888',
+      email: 'john@example.com', website: 'https://johndoe.dev',
+      footer: 'Empowering Innovation', qrcode: 'https://johndoe.dev',
+    }),
+    fields: [
+      { name: 'name', label: '姓名' },
+      { name: 'title', label: '职位 / 头衔' },
+      { name: 'phone', label: '电话' },
+      { name: 'email', label: '邮箱' },
+      { name: 'website', label: '网址', wide: true },
+      { name: 'footer', label: '底部文字', wide: true },
+      { name: 'qrcode', label: '二维码内容', type: 'qrcode', wide: true },
+    ],
+    draw: tplDrawCard,
+  },
+  {
+    id: 'wifi',
+    label: 'WiFi 连接',
+    desc: 'WiFi 名称、密码与加密方式',
+    defaults: () => ({ ssid: 'MyNetwork', password: 'Password123', encryption: 'WPA' }),
+    fields: [
+      { name: 'ssid', label: 'WiFi 名称 (SSID)', wide: true },
+      { name: 'password', label: '密码', wide: true },
+      { name: 'encryption', label: '加密方式（WPA / WPA2 / WPA3 / WEP / 无）', wide: true },
+    ],
+    draw: tplDrawWifi,
+  },
+  {
+    id: 'qrcode',
+    label: '二维码',
+    desc: '标题 + 二维码 + 底部提示',
+    defaults: () => ({ title: '访问我们的网站', data: 'https://epd.ttfde.top/', hint: '扫码访问' }),
+    fields: [
+      { name: 'title', label: '标题', wide: true },
+      { name: 'data', label: '二维码内容', type: 'qrcode', wide: true },
+      { name: 'hint', label: '底部提示', wide: true },
+    ],
+    draw: tplDrawQrTemplate,
+  },
+];
 
-  const text = lines.join('\n');
-  const bytes = new TextEncoder().encode(text);
-  const max = 500;
-  const payload = bytes.length > max ? bytes.slice(0, max) : bytes;
-  if (bytes.length > max) addLog(`内容超过 ${max} 字节，已截断`);
+const TPL_STORE_KEY = 'epd-tpl-vars';
+let tplStore = (() => {
+  try { return JSON.parse(localStorage.getItem(TPL_STORE_KEY) || '{}') || {}; }
+  catch (e) { return {}; }
+})();
+let tplCurrentId = 'todo';
+let tplVars = {};
+let tplPreviewTimer = null;
 
-  const mtu = parseInt(document.getElementById('mtusize').value) || 20;
-  const chunk = Math.max(8, mtu - 6);
+/* ---------- 绘图工具 ---------- */
 
-  addLog(`发送${type === 'timetable' ? '课程表' : '待办'}：${payload.length} 字节，分 ${Math.ceil(payload.length / chunk)} 包`);
-  for (let off = 0; off < payload.length; off += chunk) {
-    const part = Array.from(payload.slice(off, off + chunk));
-    if (!await write(EpdCmd.SET_LIST, [off >> 8, off & 0xFF, ...part], true)) {
-      addLog('发送失败，已中止');
-      return;
-    }
-    setStatus(`清单: ${off + part.length}/${payload.length}`);
+function tplFont(g, px, weight = 'normal') {
+  g.font = `${weight} ${Math.max(1, Math.round(px))}px ${TPL_FONT}`;
+}
+
+function tplFitPx(g, text, maxW, startPx, minPx, weight = 'normal') {
+  let px = Math.max(minPx, startPx);
+  for (;;) {
+    tplFont(g, px, weight);
+    if (g.measureText(text).width <= maxW || px <= minPx) break;
+    px -= 1;
   }
-  await write(EpdCmd.SET_LIST, [0xFF, 0xFF]);
-  addLog('清单已保存到设备并开始刷新');
+  return Math.max(minPx, px);
+}
 
-  // 切到对应显示模式（内部会带时间戳重绘）
-  await syncTime(mode);
+function tplTextFit(g, text, x, y, maxW, px, weight = 'normal', color = '#000', align = 'left') {
+  text = String(text ?? '');
+  if (!text) return 0;
+  const f = tplFitPx(g, text, maxW, px, 5, weight);
+  tplFont(g, f, weight);
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  g.fillText(text, x, y);
+  const w = Math.min(g.measureText(text).width, maxW);
+  g.textAlign = 'left';
+  g.textBaseline = 'top';
+  return w;
+}
+
+function tplDrawQr(g, text, x, y, size) {
+  if (!text || typeof qrcode !== 'function' || size <= 0) return false;
+  let qr = null;
+  for (const ec of ['M', 'L']) {
+    try {
+      const q = qrcode(0, ec);
+      q.addData(String(text), 'Byte');
+      q.make();
+      qr = q;
+      break;
+    } catch (e) { qr = null; }
+  }
+  if (!qr) return false;
+  const n = qr.getModuleCount();
+  const quiet = 2;
+  const cell = Math.floor(size / (n + quiet * 2));
+  if (cell < 1) return false;
+  const total = cell * (n + quiet * 2);
+  const ox = Math.round(x + (size - total) / 2);
+  const oy = Math.round(y + (size - total) / 2);
+  g.fillStyle = '#fff';
+  g.fillRect(ox, oy, total, total);
+  g.fillStyle = '#000';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) g.fillRect(ox + (c + quiet) * cell, oy + (r + quiet) * cell, cell, cell);
+    }
+  }
+  return true;
+}
+
+/* ---------- 模板绘制 ---------- */
+
+function tplDrawTodo(g, o, W, H) {
+  const P = tplPalette();
+  const pad = Math.max(4, Math.round(Math.min(W, H) * 0.035));
+  const lw = Math.max(1, Math.round(Math.min(W, H) * 0.006));
+  const headerH = Math.max(18, Math.round(H * 0.145));
+
+  g.fillStyle = P.accent;
+  g.fillRect(pad, pad, W - pad * 2, headerH);
+  const titlePx = Math.min(headerH * 0.52, W * 0.08);
+  tplTextFit(g, o.title || '今日待办', pad + headerH * 0.28, pad + headerH * 0.5,
+    W * 0.58, titlePx, 'bold', '#fff', 'left');
+  tplTextFit(g, o.date || '', W - pad - headerH * 0.24, pad + headerH * 0.55,
+    W * 0.32, headerH * 0.34, 'normal', '#fff', 'right');
+
+  const footerH = Math.max(10, Math.round(H * 0.075));
+  const listTop = pad + headerH + Math.max(3, H * 0.02);
+  const listBottom = H - pad - footerH - Math.max(2, H * 0.01);
+  const rows = 6;
+  const rowH = Math.max(8, (listBottom - listTop) / rows);
+  const box = Math.max(5, Math.min(rowH * 0.5, W * 0.045));
+  const bx = pad + Math.max(1, W * 0.01);
+  const tx = bx + box + Math.max(4, W * 0.018);
+  const fs = Math.max(7, Math.min(rowH * 0.58, H * 0.068));
+
+  for (let i = 0; i < rows; i++) {
+    const raw = String(o['item' + (i + 1)] || '').trim();
+    let checked = false;
+    let text = raw;
+    if (/^(x|X|✓|√|\[x\]|☑)\s*/.test(raw)) {
+      checked = true;
+      text = raw.replace(/^(x|X|✓|√|\[x\]|☑)\s*/, '');
+    }
+    const cy = listTop + rowH * (i + 0.5);
+    g.strokeStyle = '#000';
+    g.lineWidth = lw;
+    g.strokeRect(Math.round(bx), Math.round(cy - box / 2), Math.round(box), Math.round(box));
+    if (checked) {
+      g.strokeStyle = P.accent;
+      g.beginPath();
+      g.moveTo(bx + box * 0.18, cy);
+      g.lineTo(bx + box * 0.45, cy + box * 0.30);
+      g.lineTo(bx + box * 0.86, cy - box * 0.28);
+      g.lineWidth = Math.max(1.5, lw * 1.4);
+      g.stroke();
+      g.strokeStyle = '#000';
+    }
+    const maxW = W - pad - tx;
+    const f = tplFitPx(g, text, maxW, fs, 5, 'normal');
+    tplFont(g, f, 'normal');
+    g.fillStyle = '#000';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    if (text) g.fillText(text, tx, cy);
+    if (checked && text) {
+      const tw = Math.min(g.measureText(text).width, maxW);
+      g.fillRect(tx, Math.round(cy), tw, Math.max(1, lw));
+    }
+    g.textBaseline = 'top';
+    if (i < rows - 1) {
+      g.strokeStyle = '#000';
+      g.lineWidth = Math.max(1, lw * 0.5);
+      g.beginPath();
+      g.moveTo(tx, listTop + rowH * (i + 1));
+      g.lineTo(W - pad, listTop + rowH * (i + 1));
+      g.stroke();
+    }
+  }
+
+  const fy = H - pad - footerH;
+  g.strokeStyle = P.accent;
+  g.lineWidth = lw;
+  g.beginPath();
+  g.moveTo(pad, fy);
+  g.lineTo(W - pad, fy);
+  g.stroke();
+  tplTextFit(g, o.footer || '', W / 2, fy + footerH * 0.55, W - pad * 2,
+    Math.max(7, footerH * 0.55), 'normal', '#000', 'center');
+}
+
+function tplDrawSchedule(g, o, W, H) {
+  const P = tplPalette();
+  const pad = Math.max(4, Math.round(Math.min(W, H) * 0.03));
+  const lw = Math.max(1, Math.round(Math.min(W, H) * 0.006));
+  const titlePx = Math.max(9, Math.round(H * 0.075));
+  const subPx = Math.max(6, Math.round(H * 0.042));
+  const subtitle = String(o.subtitle || '').trim();
+  const hasSub = subtitle.length > 0;
+
+  tplTextFit(g, o.title || '课程表', W / 2, pad + titlePx * 0.55, W - pad * 2, titlePx, 'bold', '#000', 'center');
+  if (hasSub) {
+    tplTextFit(g, subtitle, W / 2, pad + titlePx * 1.08 + subPx * 0.5, W - pad * 2, subPx, 'normal', P.accent, 'center');
+  }
+
+  const headerTextH = titlePx * 1.15 + (hasSub ? subPx * 1.25 : 0);
+  const tableTop = pad + headerTextH + Math.max(2, H * 0.015);
+  const tableBottom = H - pad;
+  const showPeriod = W >= 180;
+  const cols = showPeriod ? 6 : 5;
+  const colW = (W - pad * 2) / cols;
+  const headH = Math.max(10, Math.round((tableBottom - tableTop) * 0.13));
+  const rowH = Math.max(6, (tableBottom - tableTop - headH) / 8);
+  const x0 = pad;
+
+  g.fillStyle = P.accent;
+  g.fillRect(x0, tableTop, W - pad * 2, headH);
+  for (let c = 0; c < cols; c++) {
+    const cx = x0 + colW * c + colW / 2;
+    const label = showPeriod ? (c === 0 ? '节次' : TPL_DAYS[c - 1].label) : TPL_DAYS[c].label;
+    tplTextFit(g, label, cx, tableTop + headH / 2, colW * 0.9,
+      Math.max(7, Math.min(headH * 0.55, colW * 0.45)), 'bold', '#fff', 'center');
+  }
+
+  g.strokeStyle = '#000';
+  g.lineWidth = Math.max(1, lw * 0.6);
+  for (let r = 0; r <= 8; r++) {
+    const y = tableTop + headH + rowH * r;
+    g.beginPath();
+    g.moveTo(x0, y);
+    g.lineTo(x0 + W - pad * 2, y);
+    g.stroke();
+  }
+  for (let c = 0; c <= cols; c++) {
+    const x = x0 + colW * c;
+    g.beginPath();
+    g.moveTo(x, tableTop);
+    g.lineTo(x, tableTop + headH + rowH * 8);
+    g.stroke();
+  }
+  g.lineWidth = lw;
+  g.strokeRect(x0, tableTop, W - pad * 2, headH + rowH * 8);
+
+  const cellFs = Math.max(7, Math.min(rowH * 0.56, colW * 0.44));
+  for (let r = 0; r < 8; r++) {
+    const cy = tableTop + headH + rowH * (r + 0.5);
+    if (showPeriod) {
+      tplTextFit(g, String(r + 1), x0 + colW * 0.5, cy, colW * 0.7,
+        Math.max(7, rowH * 0.55), 'bold', P.accent, 'center');
+    }
+    for (let d = 0; d < 5; d++) {
+      const val = String(o[TPL_DAYS[d].key + (r + 1)] || '').trim();
+      if (!val) continue;
+      const c = showPeriod ? d + 1 : d;
+      tplTextFit(g, val, x0 + colW * c + colW / 2, cy, colW * 0.88, cellFs, 'normal', '#000', 'center');
+    }
+  }
+}
+
+function tplDrawCard(g, o, W, H) {
+  const P = tplPalette();
+  const pad = Math.max(4, Math.round(Math.min(W, H) * 0.04));
+  const lw = Math.max(1, Math.round(Math.min(W, H) * 0.006));
+  const qrText = String(o.qrcode || '').trim();
+  const qrSize = qrText ? Math.min(H - pad * 2, Math.round(W * (W < 200 ? 0.36 : 0.34))) : 0;
+  const textW = W - pad * 2 - (qrSize ? qrSize + pad * 0.8 : 0);
+
+  g.fillStyle = P.accent;
+  g.fillRect(pad, pad, Math.max(2, Math.round(W * 0.012)), H - pad * 2);
+  const left = pad + Math.max(4, Math.round(W * 0.035));
+
+  const namePx = Math.max(12, Math.round(H * 0.13));
+  tplTextFit(g, o.name || '姓名', left, pad + namePx * 0.55, textW, namePx, 'bold', '#000', 'left');
+  const titlePx = Math.max(7, Math.round(H * 0.055));
+  tplTextFit(g, o.title || '', left, pad + namePx * 1.05 + titlePx * 0.5, textW, titlePx, 'normal', P.accent, 'left');
+
+  let y = pad + namePx * 1.05 + titlePx * 1.3;
+  g.strokeStyle = '#000';
+  g.lineWidth = lw;
+  g.beginPath();
+  g.moveTo(left, y);
+  g.lineTo(left + textW, y);
+  g.stroke();
+  y += Math.max(4, H * 0.025);
+
+  const foot = String(o.footer || '').trim();
+  const footH = foot ? Math.max(10, H * 0.06) : 0;
+  const rows = [['电话', o.phone], ['邮箱', o.email], ['网址', o.website]]
+    .filter(r => String(r[1] || '').trim().length > 0);
+  const availH = (H - pad - footH) - y;
+  const rowH = rows.length ? Math.min(Math.max(11, H * 0.075), availH / Math.max(1, rows.length)) : 0;
+  const fs = Math.max(7, Math.min(rowH * 0.58, H * 0.055));
+  rows.forEach((r, i) => {
+    const cy = y + rowH * (i + 0.5);
+    const b = Math.max(2, Math.round(fs * 0.35));
+    g.fillStyle = P.accent;
+    g.fillRect(left, Math.round(cy - b / 2), b, b);
+    const label = r[0] + '：';
+    tplFont(g, fs, 'normal');
+    const labelW = g.measureText(label).width;
+    g.fillStyle = '#000';
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.fillText(label, left + b + 3, cy);
+    g.textBaseline = 'top';
+    tplTextFit(g, String(r[1]).trim(), left + b + 3 + labelW, cy, textW - b - 3 - labelW, fs, 'normal', '#000', 'left');
+  });
+  if (foot) {
+    tplTextFit(g, foot, left, H - pad - footH * 0.5, textW, Math.max(6, footH * 0.5), 'normal', '#000', 'left');
+  }
+  if (qrSize) {
+    tplDrawQr(g, qrText, W - pad - qrSize, Math.round((H - qrSize) / 2), qrSize);
+  }
+}
+
+function tplDrawWifi(g, o, W, H) {
+  const P = tplPalette();
+  const pad = Math.max(4, Math.round(Math.min(W, H) * 0.04));
+  const lw = Math.max(1, Math.round(Math.min(W, H) * 0.006));
+  const ssid = String(o.ssid || '').trim() || 'MyNetwork';
+  const pwd = String(o.password || '').trim();
+  const enc = String(o.encryption || '').trim();
+  const compact = H < 160;
+
+  const icon = Math.min(W, H) * (compact ? 0.19 : 0.21);
+  const iconX = pad + icon / 2;
+  const iconY = pad + icon * 0.82;
+  g.strokeStyle = P.accent;
+  g.fillStyle = P.accent;
+  g.lineCap = 'round';
+  g.lineWidth = Math.max(2, icon * 0.10);
+  for (let i = 0; i < 3; i++) {
+    const r = icon * (0.20 + i * 0.21);
+    g.beginPath();
+    g.arc(iconX, iconY, r, -Math.PI * 0.75, -Math.PI * 0.25);
+    g.stroke();
+  }
+  g.beginPath();
+  g.arc(iconX, iconY, Math.max(1.2, icon * 0.07), 0, Math.PI * 2);
+  g.fill();
+
+  const headerX = pad + icon + pad * (compact ? 0.5 : 0.7);
+  tplTextFit(g, 'WiFi 连接', headerX, pad + icon * 0.30, W - headerX - pad, icon * 0.40, 'bold', '#000', 'left');
+  const encLabel = enc ? (/^(无|none|open)$/i.test(enc) ? '开放网络' : enc.toUpperCase()) : 'WPA/WPA2';
+  tplTextFit(g, encLabel, headerX, pad + icon * 0.74, W - headerX - pad, icon * 0.28, 'normal', P.accent, 'left');
+
+  const qrText = pwd
+    ? `WIFI:T:${/^(无|none|open)$/i.test(enc) ? 'nopass' : (enc || 'WPA')};S:${ssid};P:${pwd};;`
+    : `WIFI:T:nopass;S:${ssid};;`;
+  const useQr = W >= 200 && H >= 100;
+  const qrSize = useQr ? Math.min(H - pad * 2, Math.round(W * 0.32)) : 0;
+  const infoW = W - pad * 2 - (qrSize ? qrSize + pad * 0.8 : 0);
+
+  let y = pad + icon + Math.max(2, H * 0.015);
+  const labPx = Math.max(6, Math.round(H * 0.045));
+  const valPx = Math.max(9, Math.round(H * 0.085));
+
+  tplTextFit(g, '网络名称', pad, y + labPx * 0.5, infoW, labPx, 'normal', '#000', 'left');
+  y += labPx * 1.2;
+  tplTextFit(g, ssid, pad, y + valPx * 0.5, infoW, valPx, 'bold', '#000', 'left');
+  y += valPx * 1.2;
+
+  g.strokeStyle = P.accent;
+  g.lineWidth = Math.max(1, lw * 0.6);
+  g.beginPath();
+  g.moveTo(pad, y);
+  g.lineTo(pad + infoW, y);
+  g.stroke();
+  y += Math.max(3, H * 0.02);
+
+  tplTextFit(g, pwd ? '密码' : '密码（无）', pad, y + labPx * 0.5, infoW, labPx, 'normal', '#000', 'left');
+  y += labPx * 1.2;
+  tplTextFit(g, pwd || '无需密码', pad, y + valPx * 0.42, infoW, valPx * 0.85, pwd ? 'bold' : 'normal', '#000', 'left');
+
+  if (qrSize) {
+    tplDrawQr(g, qrText, W - pad - qrSize, Math.round((H - qrSize) / 2), qrSize);
+  }
+}
+
+function tplDrawQrTemplate(g, o, W, H) {
+  const P = tplPalette();
+  const pad = Math.max(4, Math.round(Math.min(W, H) * 0.04));
+  const title = String(o.title || '').trim();
+  const hint = String(o.hint || '').trim();
+  const data = String(o.data || '').trim();
+  const titlePx = Math.max(9, Math.round(H * 0.085));
+  const hintPx = Math.max(7, Math.round(H * 0.052));
+
+  let top = pad;
+  if (title) {
+    tplTextFit(g, title, W / 2, pad + titlePx * 0.55, W - pad * 2, titlePx, 'bold', P.accent, 'center');
+    top += titlePx * 1.15;
+  }
+  let bottom = H - pad;
+  if (hint) {
+    tplTextFit(g, hint, W / 2, H - pad - hintPx * 0.5, W - pad * 2, hintPx, 'normal', '#000', 'center');
+    bottom -= hintPx * 1.15;
+  }
+  const area = Math.min(W - pad * 2, bottom - top - pad * 0.5);
+  if (data) {
+    const size = Math.max(8, area);
+    tplDrawQr(g, data, (W - size) / 2, top + (bottom - top - size) / 2, size);
+  } else {
+    tplTextFit(g, '请输入二维码内容', W / 2, (top + bottom) / 2, W - pad * 2,
+      Math.max(8, H * 0.06), 'normal', '#000', 'center');
+  }
+}
+
+/* ---------- 模板变量编辑 / 预览 / 渲染 ---------- */
+
+function tplDef(id) {
+  return TPL_DEFS.find(d => d.id === id) || TPL_DEFS[0];
+}
+
+function tplVarNames(def) {
+  const names = def.fields.map(f => f.name);
+  if (def.editor === 'schedule') {
+    const extra = [];
+    TPL_DAYS.forEach(d => { for (let i = 1; i <= 8; i++) extra.push(d.key + i); });
+    return names.concat(extra);
+  }
+  return names;
+}
+
+function tplSaveVars() {
+  tplStore[tplCurrentId] = Object.assign({}, tplVars);
+  try { localStorage.setItem(TPL_STORE_KEY, JSON.stringify(tplStore)); } catch (e) {}
+}
+
+function tplRenderPreview() {
+  const pcv = document.getElementById('tplPreviewCanvas');
+  if (!pcv || !canvas) return;
+  const W = canvas.width, H = canvas.height;
+  if (pcv.width !== W || pcv.height !== H) {
+    pcv.width = W;
+    pcv.height = H;
+  }
+  pcv.style.aspectRatio = `${W} / ${H}`;
+  const g = pcv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W, H);
+  const def = tplDef(tplCurrentId);
+  try {
+    def.draw(g, Object.assign({}, def.defaults(), tplVars), W, H);
+  } catch (e) {
+    console.warn('template preview:', e);
+  }
+  const size = document.getElementById('tplPreviewSize');
+  if (size) size.textContent = `${W} × ${H}`;
+}
+
+function tplSchedulePreview() {
+  clearTimeout(tplPreviewTimer);
+  tplPreviewTimer = setTimeout(tplRenderPreview, 80);
+}
+
+function tplFieldHtml(f) {
+  return `<label class="field tpl-field${f.wide ? ' wide' : ''}">
+    <span>${escapeHtmlAttr(f.label)}</span>
+    <div class="tpl-input-wrap">
+      <input type="text" data-tpl-var="${f.name}" value="${escapeHtmlAttr(tplVars[f.name] ?? '')}" placeholder="${escapeHtmlAttr(f.placeholder || f.label)}">
+      ${f.type === 'qrcode' ? '<span class="tpl-badge">二维码</span>' : ''}
+    </div>
+  </label>`;
+}
+
+function tplRenderFields(def) {
+  const box = document.getElementById('tplFields');
+  if (!box) return;
+  let html = def.fields.map(tplFieldHtml).join('');
+  if (def.editor === 'schedule') {
+    html += '<div class="tpl-schedule-editor">';
+    TPL_DAYS.forEach(d => {
+      html += `<div class="tpl-day"><div class="tpl-day-head">${d.label}</div>`;
+      for (let i = 1; i <= 8; i++) {
+        const name = d.key + i;
+        html += `<label class="tpl-period"><span>${i}</span><input type="text" data-tpl-var="${name}" value="${escapeHtmlAttr(tplVars[name] ?? '')}" placeholder="课程"></label>`;
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function tplSyncInputs() {
+  document.querySelectorAll('#tplFields [data-tpl-var]').forEach(el => {
+    el.value = tplVars[el.dataset.tplVar] ?? '';
+  });
+}
+
+function tplSelect(id, silent) {
+  tplCurrentId = tplDef(id).id;
+  const def = tplDef(tplCurrentId);
+  document.querySelectorAll('#tplTypeGrid .tpl-type').forEach(b => {
+    b.classList.toggle('active', b.dataset.tpl === tplCurrentId);
+  });
+  const title = document.getElementById('tplTitle');
+  const desc = document.getElementById('tplDesc');
+  if (title) title.textContent = def.label;
+  if (desc) desc.textContent = def.desc;
+  tplVars = Object.assign({}, def.defaults(), tplStore[tplCurrentId] || {});
+  tplRenderFields(def);
+  tplRenderPreview();
+  if (!silent) addLog(`模板：已选择「${def.label}」`);
+}
+
+function tplFillDefaults() {
+  const def = tplDef(tplCurrentId);
+  const defaults = def.defaults();
+  tplVars = {};
+  tplVarNames(def).forEach(n => { tplVars[n] = defaults[n] ?? ''; });
+  tplSyncInputs();
+  tplSaveVars();
+  tplRenderPreview();
+  addLog(`模板「${def.label}」已填充默认值`);
+}
+
+function tplClearVars() {
+  const def = tplDef(tplCurrentId);
+  tplVars = {};
+  tplVarNames(def).forEach(n => { tplVars[n] = ''; });
+  tplSyncInputs();
+  tplSaveVars();
+  tplRenderPreview();
+  addLog(`模板「${def.label}」变量已清空`);
+}
+
+function tplRenderToCanvas() {
+  const def = tplDef(tplCurrentId);
+  if (!canvas || !ctx) return;
+  if (cropManager && cropManager.isCropMode()) cropManager.exitCropMode();
+  if (paintManager) {
+    paintManager.setActiveTool(null, '');
+    paintManager.clearElements();
+  }
+  const W = canvas.width, H = canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H);
+  try {
+    def.draw(ctx, Object.assign({}, def.defaults(), tplVars), W, H);
+  } catch (e) {
+    console.error(e);
+    addLog(`模板「${def.label}」渲染失败：${e.message || e}`);
+    return;
+  }
+  if (paintManager) paintManager.saveToHistory();
+  document.querySelector('.seg[data-sub="picture"]')?.click();
+  if (window.UI) UI.syncCanvasInfo();
+  addLog(`模板「${def.label}」已生成到画布，可直接「发送到设备」`);
+}
+
+function tplOnCanvasResize() {
+  if (document.getElementById('tplPreviewCanvas')) tplRenderPreview();
+}
+
+function tplInitTemplates() {
+  const grid = document.getElementById('tplTypeGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  TPL_DEFS.forEach(def => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tpl-type';
+    btn.dataset.tpl = def.id;
+    btn.innerHTML = `<b>${def.label}</b><span>${def.desc}</span>`;
+    btn.addEventListener('click', () => tplSelect(def.id));
+    grid.appendChild(btn);
+  });
+  const box = document.getElementById('tplFields');
+  if (box) {
+    box.addEventListener('input', e => {
+      const name = e.target?.dataset?.tplVar;
+      if (!name) return;
+      tplVars[name] = e.target.value;
+      tplSaveVars();
+      tplSchedulePreview();
+    });
+  }
+  document.getElementById('ditherMode')?.addEventListener('change', () => {
+    if (document.getElementById('tplPreviewCanvas')) tplRenderPreview();
+  });
+  tplSelect(tplCurrentId, true);
 }
 
 /* ================= 价签模板 ================= */
@@ -854,6 +1430,8 @@ function ptInitTemplates() {
 
 /* 脚本在 body 末尾加载，DOM 已就绪 */
 ptInitTemplates();
+tplInitTemplates();
+window.tplOnCanvasResize = tplOnCanvasResize;
 
 /* ================= 图片轮播（主机在线驱动） ================= */
 
@@ -919,9 +1497,3 @@ function drawFileToCanvas(file) {
   });
 }
 
-/* 初始化清单编辑器：默认 3 行 */
-document.addEventListener('DOMContentLoaded', () => {
-  listAddRow();
-  listAddRow();
-  listAddRow();
-});
