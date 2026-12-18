@@ -242,11 +242,22 @@ uint16_t EPD_ReadVoltage(void);
 
 epd_model_t* epd_init(epd_model_id_t id);
 
-// 0x18 横屏逆时针专用: 时钟模式分钟级局刷 (其余型号调用为空操作)
+// 0x18 横屏逆时针 + 4.2 寸 SSD1619 (0x02/0x04) 专用: 时钟模式分钟级局刷
 bool SSD16xx_SetPartialRefresh(bool enable);  // 下一次 refresh 是否使用局刷 LUT
 void SSD16xx_SetPartialFrameMode(epd_model_t* epd, uint8_t mode);  // 1=只写0x24, 2=只写0x26
 void SSD16xx_ReleasePartial(epd_model_t* epd);  // 离开时钟模式时深睡并结束局刷会话
 void SSD16xx_InvalidatePartial(epd_model_t* epd);  // 只清局刷状态, 不发命令
+
+// 4.2 寸 UC8176 (0x01 黑白 / 0x03 三色) 时钟模式分钟级局刷
+bool UC81xx_SetPartialRefresh(bool enable);
+void UC81xx_SetPartialFrameMode(epd_model_t* epd, uint8_t mode);
+void UC81xx_ReleasePartial(epd_model_t* epd);
+void UC81xx_InvalidatePartial(epd_model_t* epd);
+
+// 通用局刷分发: 内部按型号分发给 SSD16xx / UC81xx, 非局刷型号返回 false
+bool EPD_SetPartialRefresh(epd_model_id_t id, bool enable);
+void EPD_SetPartialFrameMode(epd_model_t* epd, uint8_t mode);
+void EPD_ReleasePartial(epd_model_t* epd);
 void EPD_GPIO_UninitEx(bool keep_panel_power);  // 时钟局刷间隙保持 RST/EN 高, 仅释放 SPI
 
 #endif

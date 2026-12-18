@@ -395,3 +395,31 @@ epd_model_t* epd_init(epd_model_id_t id) {
     epd->drv->init(epd);
     return epd;
 }
+
+static bool epd_is_ssd_partial_model(epd_model_id_t id) {
+    return id == SSD1680_213_LANDSCAPE_CCW || id == SSD1619_420_BW || id == SSD1619_420_BWR;
+}
+
+static bool epd_is_uc81_partial_model(epd_model_id_t id) {
+    return id == UC8176_420_BW || id == UC8176_420_BWR;
+}
+
+bool EPD_SetPartialRefresh(epd_model_id_t id, bool enable) {
+    if (epd_is_ssd_partial_model(id)) return SSD16xx_SetPartialRefresh(enable);
+    if (epd_is_uc81_partial_model(id)) return UC81xx_SetPartialRefresh(enable);
+    return false;
+}
+
+void EPD_SetPartialFrameMode(epd_model_t* epd, uint8_t mode) {
+    if (epd_is_ssd_partial_model(epd->id))
+        SSD16xx_SetPartialFrameMode(epd, mode);
+    else if (epd_is_uc81_partial_model(epd->id))
+        UC81xx_SetPartialFrameMode(epd, mode);
+}
+
+void EPD_ReleasePartial(epd_model_t* epd) {
+    if (epd_is_ssd_partial_model(epd->id))
+        SSD16xx_ReleasePartial(epd);
+    else if (epd_is_uc81_partial_model(epd->id))
+        UC81xx_ReleasePartial(epd);
+}

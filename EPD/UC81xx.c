@@ -1,5 +1,53 @@
 #include "EPD_driver.h"
 
+// ---- 4.2 寸 UC8176 (0x01 黑白 / 0x03 三色) 时钟分钟局刷状态 ----
+// 局刷时切到 UC8176 黑白双帧模式(PSR BWR=1): DTM1=旧帧, DTM2=新帧;
+// 相同像素走 LUTWW/LUTBB 不驱动, 仅黑↔白变化走 LUTBW/LUTWB 脉冲。
+static bool s_uc_partial_target = false;
+static bool s_uc_partial_requested = false;
+static bool s_uc_partial_awake = false;
+static uint8_t s_uc_frame_mode = 0;  // 0=正常双写, 1=只写新帧, 2=只写旧帧
+
+static bool uc_partial_target(epd_model_t* epd) {
+    return epd->id == UC8176_420_BW || epd->id == UC8176_420_BWR;
+}
+
+bool UC81xx_SetPartialRefresh(bool enable) {
+    s_uc_partial_requested = enable && s_uc_partial_awake;
+    return s_uc_partial_requested;
+}
+
+void UC81xx_SetPartialFrameMode(epd_model_t* epd, uint8_t mode) {
+    if (uc_partial_target(epd)) s_uc_frame_mode = mode;
+}
+
+void UC81xx_InvalidatePartial(epd_model_t* epd) {
+    if (!uc_partial_target(epd)) return;
+    s_uc_partial_requested = false;
+    s_uc_partial_awake = false;
+    s_uc_frame_mode = 0;
+}
+
+// UC8176 局刷 LUT (取自同主控 4.2 寸参考固件的 UC8176 局刷参数):
+// 每组 6 字节 [level, F0, F1, F2, F3, RP], 7 组共 42 字节; 仅第 0 组有效其余补 0。
+// LUTC 额外 2 字节 ST_XON/ST_CHV, 共 44 字节。
+// 0x00=GND/VCM_DC(不驱动), 0x10=VDH(正脉冲), 0x20=VDL(负脉冲), 脉冲 32 帧。
+static const uint8_t uc8176_partial_lutc[44] = {
+    0x00, 0x01, 0x20, 0x01, 0x00, 0x01,
+};
+static const uint8_t uc8176_partial_lutww[42] = {
+    0x00, 0x01, 0x20, 0x01, 0x00, 0x01,
+};
+static const uint8_t uc8176_partial_lutbw[42] = {
+    0x20, 0x01, 0x20, 0x01, 0x00, 0x01,  // B→W: VDL 32 帧
+};
+static const uint8_t uc8176_partial_lutwb[42] = {
+    0x10, 0x01, 0x20, 0x01, 0x00, 0x01,  // W→B: VDH 32 帧
+};
+static const uint8_t uc8176_partial_lutbb[42] = {
+    0x00, 0x01, 0x20, 0x01, 0x00, 0x01,
+};
+
 bool UC81xx_ReadBusy(epd_model_t* epd) { return EPD_ReadBusy() == false; }
 
 static void UC81xx_WaitBusy(uint16_t timeout) { EPD_WaitBusy(false, timeout); }
@@ -40,8 +88,46 @@ static void UC81xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t 
     }
 }
 
+// UC8176 局刷配置: 切黑白模式(REG_EN=1, BWR=1) + 寄存器 LUT + 配套电压/时序
+static void UC8176_PartialConfig(void) {
+    EPD_Write(UC81xx_PWR, 0x03, 0x00, 0x2B, 0x2B);
+    EPD_Write(UC81xx_BTST, 0x17, 0x17, 0x17);
+    EPD_Write(UC81xx_PLL, 0x3C);
+    EPD_Write(UC81xx_VDCS, 0x12);
+    EPD_Write(UC81xx_PSR, 0x3F);  // LUT 来自寄存器(REG_EN=1), 黑白模式(BWR=1)
+    EPD_Write(UC81xx_CDI, 0x97);
+    EPD_WriteCmd(UC81xx_LUTC);
+    EPD_WriteData((uint8_t*)uc8176_partial_lutc, sizeof(uc8176_partial_lutc));
+    EPD_WriteCmd(UC81xx_LUTWW);
+    EPD_WriteData((uint8_t*)uc8176_partial_lutww, sizeof(uc8176_partial_lutww));
+    EPD_WriteCmd(UC81xx_LUTBW);
+    EPD_WriteData((uint8_t*)uc8176_partial_lutbw, sizeof(uc8176_partial_lutbw));
+    EPD_WriteCmd(UC81xx_LUTWB);
+    EPD_WriteData((uint8_t*)uc8176_partial_lutwb, sizeof(uc8176_partial_lutwb));
+    EPD_WriteCmd(UC81xx_LUTBB);
+    EPD_WriteData((uint8_t*)uc8176_partial_lutbb, sizeof(uc8176_partial_lutbb));
+}
+
 void UC81xx_Refresh(epd_model_t* epd) {
     EPD_DEBUG("refresh begin");
+
+    if (s_uc_partial_target) {
+        if (s_uc_partial_requested) {
+            UC8176_PartialConfig();
+            UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+            UC81xx_PowerOn(epd);
+        } else {
+            UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+        }
+        EPD_WriteCmd(UC81xx_DRF);
+        if (epd->color == COLOR_BWRY) EPD_WriteByte(0x00);
+        delay(100);
+        UC81xx_WaitBusy(UINT16_MAX);
+        s_uc_partial_requested = false;
+        s_uc_partial_awake = true;  // 不 POF/DSLP, 保持面板供电, 下一分钟免复位
+        EPD_DEBUG("refresh end");
+        return;
+    }
 
     UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 
@@ -56,6 +142,18 @@ void UC81xx_Refresh(epd_model_t* epd) {
 static void UC81xx_InitByIc(epd_model_t* epd);
 
 void UC81xx_Init(epd_model_t* epd) {
+    s_uc_partial_target = uc_partial_target(epd);
+    if (s_uc_partial_target && s_uc_partial_awake && s_uc_partial_requested) {
+        // 局刷: 保持面板供电与寄存器状态, 不做硬件复位;
+        // 先切黑白双帧模式并设 CDI, 确保随后 DTM1=旧帧 / DTM2=新帧 写入正确
+        EPD_Write(UC81xx_PSR, 0x3F);
+        EPD_Write(UC81xx_CDI, 0x97);
+        return;
+    }
+    s_uc_partial_requested = false;
+    s_uc_partial_awake = false;
+    s_uc_frame_mode = 0;
+
     EPD_Reset(true, 50);
     UC81xx_InitByIc(epd);
     UC81xx_PowerOn(epd);
@@ -154,6 +252,30 @@ void UC8176_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
 
     EPD_WriteCmd(UC81xx_PTIN);  // partial in
     UC81xx_SetWindow(epd, x, y, w, h);
+
+    // 局刷双帧: B/W 模式下 DTM1=OLD 旧帧, DTM2=NEW 新帧
+    if (s_uc_partial_target && s_uc_frame_mode == 2) {
+        EPD_WriteCmd(UC81xx_DTM1);
+        for (uint16_t i = 0; i < h; i++) {
+            for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
+        }
+        EPD_WriteCmd(UC81xx_PTOUT);  // partial out
+        return;
+    }
+    if (s_uc_partial_target && s_uc_frame_mode == 1) {
+        EPD_WriteCmd(UC81xx_DTM2);  // 新帧
+        for (uint16_t i = 0; i < h; i++) {
+            for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
+        }
+        // 旧帧先填白, 第二遍(mode 2)会覆盖; 若第二遍不完整则残留区域为"白→白"不驱动
+        EPD_WriteCmd(UC81xx_DTM1);
+        for (uint16_t i = 0; i < h; i++) {
+            for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(0xFF);
+        }
+        EPD_WriteCmd(UC81xx_PTOUT);  // partial out
+        return;
+    }
+
     if (epd->color == COLOR_BWR) {
         EPD_WriteCmd(UC81xx_DTM1);
         for (uint16_t i = 0; i < h; i++) {
@@ -254,6 +376,8 @@ void UC81xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
 }
 
 void UC81xx_WriteRam(epd_model_t* epd, bool begin, bool black, uint8_t* data, uint8_t len) {
+    // BLE 流式传图绕过 GUI 渲染, 必须退出局刷会话, 下次重新完整初始化
+    if (begin) UC81xx_InvalidatePartial(epd);
     if (begin && black) UC81xx_SetWindow(epd, 0, 0, epd->width, epd->height);
     switch (epd->ic) {
         case DRV_IC_UC8159:
@@ -275,9 +399,17 @@ void UC81xx_WriteRam(epd_model_t* epd, bool begin, bool black, uint8_t* data, ui
 }
 
 void UC81xx_Sleep(epd_model_t* epd) {
+    s_uc_partial_requested = false;
+    s_uc_partial_awake = false;
+    s_uc_frame_mode = 0;
     UC81xx_PowerOff(epd);
     delay(100);
     EPD_Write(UC81xx_DSLP, 0xA5);
+}
+
+void UC81xx_ReleasePartial(epd_model_t* epd) {
+    if (!uc_partial_target(epd)) return;
+    UC81xx_Sleep(epd);
 }
 
 // Declare driver and models
