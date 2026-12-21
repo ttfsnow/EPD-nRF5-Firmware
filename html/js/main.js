@@ -152,11 +152,23 @@ function localTimestamp(value) {
   return isNaN(t) ? null : Math.floor(t / 1000);
 }
 
+// 4.2 寸四种屏（UC8176/SSD1619 黑白/三色）支持日历时钟合并模式
+const COMBINED_MODE_MODELS = ['01', '02', '03', '04'];
+
 async function syncTime(mode, customValue) {
   const timestamp = localTimestamp(customValue);
   if (timestamp === null) {
     addLog("自定义时间格式无效！");
     return;
+  }
+  if (mode === 5) {
+    const drv = document.getElementById("epddriver")?.value;
+    if (!COMBINED_MODE_MODELS.includes(drv)) {
+      alert('日历时钟模式仅支持 4.2 寸屏幕（UC8176 / SSD1619 黑白/三色）');
+      return;
+    }
+    if (!customValue &&
+        !confirm('日历时钟模式：整月日历与大号时间合并显示，每分钟只局部刷新变化内容（不闪屏），整点自动全刷清残影。是否继续？')) return;
   }
   if (mode === 2 && !customValue) {
     if (!confirm('时钟模式：每分钟只局部刷新分钟数字（不闪屏），整点自动全刷清残影，可长期开启。是否继续？')) return;
@@ -512,6 +524,7 @@ function updateButtonStatus(forceDisabled = false) {
   document.getElementById("sendcmdbutton").disabled = status;
   document.getElementById("calendarmodebutton").disabled = status;
   document.getElementById("clockmodebutton").disabled = status;
+  document.getElementById("combinedmodebutton").disabled = status;
   document.getElementById("clearscreenbutton").disabled = status;
   document.getElementById("sendimgbutton").disabled = status;
   document.getElementById("setDriverbutton").disabled = status;

@@ -99,6 +99,9 @@ static bool epd_partial_model(epd_model_t* epd) {
            epd->id == UC8176_420_BW || epd->id == UC8176_420_BWR;
 }
 
+// 时钟类模式: 时钟模式与 4.2 寸日历时钟合并模式都按分钟刷新/局刷
+static bool epd_mode_is_clock(uint8_t mode) { return mode == MODE_CLOCK || mode == MODE_CALENDAR_CLOCK; }
+
 static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     epd_gui_update_event_t* event = (epd_gui_update_event_t*)p_event_data;
     ble_epd_t* p_epd = event->p_epd;
@@ -111,8 +114,8 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     // 用执行时的最新时间/模式, 避免排队后画出旧界面
     uint32_t now = timestamp();
 
-    // 与参考固件调度器一致: 时钟每分钟局刷; 整点(timestamp % 3600 == 0)及强制重绘全刷。
-    bool is_clock = p_epd->config.display_mode == MODE_CLOCK;
+    // 与参考固件调度器一致: 时钟类模式每分钟局刷; 整点(timestamp % 3600 == 0)及强制重绘全刷。
+    bool is_clock = epd_mode_is_clock(p_epd->config.display_mode);
     bool want_partial = event->partial && is_clock && !event->force_full && (now % 3600 != 0);
     EPD_GPIO_Init();
     // 必须在 epd_init 前告知驱动本次是否局刷: 局刷走免软复位的模拟配置分支
@@ -217,7 +220,7 @@ static void on_disconnect(ble_epd_t* p_epd, ble_evt_t* p_ble_evt) {
 }
 
 static void epd_prepare_non_clock(ble_epd_t* p_epd) {
-    if (p_epd->config.display_mode != MODE_CLOCK) return;
+    if (!epd_mode_is_clock(p_epd->config.display_mode)) return;
     epd_model_t* epd = p_epd->epd;
     EPD_GPIO_Init();
     if (!epd) epd = epd_init((epd_model_id_t)p_epd->config.model_id);
@@ -227,8 +230,8 @@ static void epd_prepare_non_clock(ble_epd_t* p_epd) {
 
 static void epd_update_display_mode(ble_epd_t* p_epd, display_mode_t mode) {
     if (p_epd->config.display_mode != mode) {
-        // 离开时钟: 结束局刷会话并断电, 否则下一次 init 会误以为面板仍保持唤醒
-        if (p_epd->config.display_mode == MODE_CLOCK && mode != MODE_CLOCK) epd_prepare_non_clock(p_epd);
+        // 离开时钟类模式: 结束局刷会话并断电, 否则下一次 init 会误以为面板仍保持唤醒
+        if (epd_mode_is_clock(p_epd->config.display_mode) && !epd_mode_is_clock(mode)) epd_prepare_non_clock(p_epd);
         p_epd->config.display_mode = mode;
         epd_config_write(&p_epd->config);
     }
@@ -706,9 +709,9 @@ void ble_epd_on_timer(ble_epd_t* p_epd, uint32_t timestamp, bool force_update) {
     // 槽位轮播开启时, 不再绘制日历/时钟
     if (m_car_enabled) return;
 
-    // Update calendar on 00:00:00, clock on every minute
+    // Update calendar on 00:00:00, clock / calendar-clock on every minute
     if (force_update || (p_epd->config.display_mode == MODE_CALENDAR && timestamp % 86400 == 0) ||
-        (p_epd->config.display_mode == MODE_CLOCK && timestamp % 60 == 0)) {
+        (epd_mode_is_clock(p_epd->config.display_mode) && timestamp % 60 == 0)) {
         if (m_gui_pending) return;  // 上一次刷新还没执行完, 不再排队
         // force_update 可能来自对时/切模式/列表提交: 这些都需要全刷重建
         epd_gui_update_event_t event = {p_epd, timestamp, !force_update, force_update};
