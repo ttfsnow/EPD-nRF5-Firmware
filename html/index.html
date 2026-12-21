@@ -8,7 +8,7 @@
 	<title>TTF墨水屏助手</title>
 	<link rel="shortcut icon" type="image/png" href="favicon.png">
 	<link rel="apple-touch-icon" href="favicon-180.png">
-	<link rel="stylesheet" href="css/main.css?v=20261218a">
+	<link rel="stylesheet" href="css/main.css?v=20261221a">
 </head>
 
 <body>
@@ -56,6 +56,9 @@
 						<button id="calendarmodebutton" type="button" class="btn primary block" onclick="syncTime(1)">显示日历</button>
 						<div class="row">
 							<button id="clockmodebutton" type="button" class="btn" onclick="syncTime(2)">时钟模式</button>
+							<button id="combinedmodebutton" type="button" class="btn" onclick="syncTime(5)">日历时钟</button>
+						</div>
+						<div class="row">
 							<button id="clearscreenbutton" type="button" class="btn" onclick="clearScreen()">清除屏幕</button>
 						</div>
 					</div>
@@ -66,7 +69,7 @@
 					<ol>
 						<li>点右上角「连接设备」</li>
 						<li>到「设备 → 屏幕型号」选你的屏，点「应用」</li>
-						<li>回这里点「显示日历」，或到「内容」页发图片 / 模板</li>
+						<li>回这里点「显示日历」；4.2 寸屏可点「日历时钟」合并显示，或到「内容」页发图片 / 模板</li>
 					</ol>
 					<p class="muted">型号只写进板子一次，掉电不丢。</p>
 				</section>
@@ -78,6 +81,7 @@
 						<a href="https://epdhub.iepose.cn/" target="_blank" rel="noopener">随缘轻舞上位机 ↗</a>
 						<a href="https://epd.ttfde.top/dongshan/" target="_blank" rel="noopener">东山上位机 ↗</a>
 						<a href="https://epd.ttfde.top/iDevice/" target="_blank" rel="noopener">iDevice 上位机 ↗</a>
+						<a href="https://epd.ttfde.top/iDevice2/" target="_blank" rel="noopener">esp32-c3-supermini 上位机 ↗</a>
 					</div>
 					<p class="muted">第三方网页上位机，同样通过蓝牙连接设备。</p>
 				</section>
@@ -415,7 +419,7 @@
 					<section class="card">
 						<div class="card-head">
 							<h2>显示内容</h2>
-							<span class="muted">内容由板子自己绘制并全刷</span>
+							<span class="muted">内容由板子自己绘制，时钟类支持分钟局部刷新</span>
 						</div>
 						<div class="grid-2">
 							<label class="field">
@@ -442,6 +446,11 @@
 								<span class="mode-title">时钟模式</span>
 								<span class="mode-desc">大号时间，每分钟局部刷新，整点自动全刷清残影</span>
 							</button>
+							<button type="button" class="mode-card" onclick="syncTime(5)">
+								<span class="mode-icon">🕒</span>
+								<span class="mode-title">日历时钟（4.2 寸）</span>
+								<span class="mode-desc">整月日历 + 大号时间合并显示，含农历/节气/温度/电量，每分钟局部刷新、整点全刷</span>
+							</button>
 						</div>
 						<p class="muted">待办事项、课程表请到「内容 → 模板」选择新模板，填写后生成到画布再发送到设备。</p>
 						<div class="grid-2">
@@ -454,6 +463,7 @@
 								<select id="customTimeMode">
 									<option value="1">日历模式</option>
 									<option value="2">时钟模式</option>
+									<option value="5">日历时钟（4.2 寸）</option>
 								</select>
 							</label>
 							<label class="field span-2">
@@ -585,7 +595,7 @@
 	<script type="text/javascript" src="js/rle.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/paint.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/crop.js?v=20261022c"></script>
-	<script type="text/javascript" src="js/main.js?v=20261218a"></script>
+	<script type="text/javascript" src="js/main.js?v=20261221a"></script>
 	<script type="text/javascript" src="js/ui.js?v=20261218a"></script>
 	<script type="text/javascript" src="js/qrcode.min.js?v=20261218a"></script>
 	<script type="text/javascript" src="js/features.js?v=20261218a"></script>

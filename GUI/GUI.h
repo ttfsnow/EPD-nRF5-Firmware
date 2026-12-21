@@ -9,6 +9,7 @@ typedef enum {
     MODE_CLOCK = 2,
     MODE_TODO = 3,       // 待办事项(文本列表)
     MODE_TIMETABLE = 4,  // 课程表(文本列表)
+    MODE_CALENDAR_CLOCK = 5,  // 4.2 寸: 日历 + 时钟合并模式(分钟级局刷)
 } display_mode_t;
 
 typedef struct {

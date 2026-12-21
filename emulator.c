@@ -17,7 +17,7 @@
 HINSTANCE g_hInstance;
 HWND g_hwnd;
 HDC g_paintHDC = NULL;
-display_mode_t g_display_mode = MODE_CALENDAR;  // Default to calendar mode
+display_mode_t g_display_mode = MODE_CALENDAR_CLOCK;  // Default to combined calendar+clock mode
 BOOL g_bwr_mode = TRUE;                         // Default to BWR mode
 uint8_t g_week_start = 0;                       // Default week start (0=Sunday, 1=Monday, etc.)
 time_t g_display_time;
@@ -135,7 +135,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
             return 0;
 
         case WM_TIMER:
-            if (g_display_mode == MODE_CLOCK) {
+            if (g_display_mode == MODE_CLOCK || g_display_mode == MODE_CALENDAR_CLOCK) {
                 g_display_time = time(NULL) + 8 * 3600;
                 if (g_display_time % 60 == 0) {
                     InvalidateRect(hwnd, NULL, FALSE);
@@ -176,7 +176,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
             DeleteObject(borderPen);
 
             // Display current mode at the top of the bitmap
-            const wchar_t* modeText = (g_display_mode == MODE_CLOCK) ? L"时钟模式" : L"日历模式";
+            const wchar_t* modeText = (g_display_mode == MODE_CLOCK)      ? L"时钟模式"
+                                      : (g_display_mode == MODE_CALENDAR_CLOCK) ? L"日历时钟模式"
+                                                                                : L"日历模式";
             int modeTextY = drawY - 20;  // Above the bitmap
             SetTextColor(hdc, RGB(50, 50, 50));
             SetBkMode(hdc, TRANSPARENT);
@@ -240,12 +242,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) 
         }
 
         case WM_KEYDOWN:
-            // Toggle display mode with spacebar
+            // Toggle display mode with spacebar: 日历 -> 时钟 -> 日历时钟
             if (wParam == VK_SPACE) {
-                if (g_display_mode == MODE_CLOCK)
-                    g_display_mode = MODE_CALENDAR;
-                else
+                if (g_display_mode == MODE_CALENDAR)
                     g_display_mode = MODE_CLOCK;
+                else if (g_display_mode == MODE_CLOCK)
+                    g_display_mode = MODE_CALENDAR_CLOCK;
+                else
+                    g_display_mode = MODE_CALENDAR;
 
                 InvalidateRect(hwnd, NULL, TRUE);
             }

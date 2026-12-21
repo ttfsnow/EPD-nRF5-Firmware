@@ -279,10 +279,9 @@ static uint8_t color4(uint16_t color) {
 */
 /**************************************************************************/
 void GFX_drawPixel(Adafruit_GFX* gfx, int16_t x, int16_t y, uint16_t color) {
-    if (x < 0 || x >= gfx->_width || y < 0 || y >= gfx->_height) return;
-
     x += gfx->off_x;
     y += gfx->off_y;
+    if (x < 0 || x >= gfx->_width || y < 0 || y >= gfx->_height) return;
 
     switch (gfx->rotation) {
         case GFX_ROTATE_0:
@@ -471,13 +470,16 @@ void GFX_drawDottedLine(Adafruit_GFX* gfx, int16_t x0, int16_t y0, int16_t x1, i
 void GFX_drawFastVLine(Adafruit_GFX* gfx, int16_t x, int16_t y, int16_t h, uint16_t color) {
     if (h <= 0) return;
 
-    // Boundary check
-    if (x < 0 || x >= gfx->_width) return;
-    if (y < 0) {
-        h += y;
-        y = 0;
+    // Boundary check in offset-adjusted screen space
+    int16_t sx = x + gfx->off_x;
+    int16_t sy = y + gfx->off_y;
+    if (sx < 0 || sx >= gfx->_width) return;
+    if (sy < 0) {
+        h += sy;
+        y -= sy;
+        sy = 0;
     }
-    if (y + h > gfx->_height) h = gfx->_height - y;
+    if (sy + h > gfx->_height) h = gfx->_height - sy;
     if (h <= 0) return;
 
     for (int16_t i = 0; i < h; i++) {
@@ -497,13 +499,16 @@ void GFX_drawFastVLine(Adafruit_GFX* gfx, int16_t x, int16_t y, int16_t h, uint1
 void GFX_drawFastHLine(Adafruit_GFX* gfx, int16_t x, int16_t y, int16_t w, uint16_t color) {
     if (w <= 0) return;
 
-    // Boundary check
-    if (y < 0 || y >= gfx->_height) return;
-    if (x < 0) {
-        w += x;
-        x = 0;
+    // Boundary check in offset-adjusted screen space
+    int16_t sx = x + gfx->off_x;
+    int16_t sy = y + gfx->off_y;
+    if (sy < 0 || sy >= gfx->_height) return;
+    if (sx < 0) {
+        w += sx;
+        x -= sx;
+        sx = 0;
     }
-    if (x + w > gfx->_width) w = gfx->_width - x;
+    if (sx + w > gfx->_width) w = gfx->_width - sx;
     if (w <= 0) return;
 
     for (int16_t i = 0; i < w; i++) {
