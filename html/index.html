@@ -485,13 +485,21 @@
 							<label class="field span-2">
 								<span>驱动 / 型号</span>
 								<select id="epddriver" onchange="updateDitcherOptions()">
-									<!-- 注: 为节省 Flash 空间, 固件 v0x23 起移除 JD79653 / SSD1680A/B/C / JD79668 2bpp 小屏型号 -->
-									<!-- 固件现仅支持 SSD1680 2.13 寸 (0x16/0x17/0x18)、SSD16xx 240x360 (0x57) 与 4.2/5.83/7.5 寸大屏 -->
+									<!-- 小屏固件：2.13 寸 (0x16/0x17/0x18/0x57) + 2.9 寸 (0x40-0x46)；大中屏固件：0x01-0x11 -->
 									<optgroup label="2.13 寸 三色（盒马 / 阿里价签，SSD1680 1bpp）">
 										<option value="18" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏逆时针 ★推荐</option>
 										<option value="17" data-color="threeColor" data-size="2.13_250_122">SSD1680 · 横屏顺时针</option>
 										<option value="16" data-color="threeColor" data-size="2.13_128_250">SSD1680 · 竖屏基线</option>
 										<option value="57" data-color="threeColor" data-size="small_240_360">SSD16xx · 240x360 三色</option>
+									</optgroup>
+									<optgroup label="2.9 寸 横屏（128×296，紧凑排版同 2.13，支持时钟局刷）">
+										<option value="44" data-color="threeColor" data-size="2.9_296_128">SSD1680 · 2.9 三色</option>
+										<option value="45" data-color="blackWhiteColor" data-size="2.9_296_128">SSD1680 · 2.9 黑白</option>
+										<option value="40" data-color="threeColor" data-size="2.9_296_128">SSD1675 · 2.9 三色</option>
+										<option value="41" data-color="blackWhiteColor" data-size="2.9_296_128">SSD1675 · 2.9 黑白</option>
+										<option value="42" data-color="threeColor" data-size="2.9_296_128">UC8151 · 2.9 三色</option>
+										<option value="43" data-color="blackWhiteColor" data-size="2.9_296_128">UC8151 · 2.9 黑白</option>
+										<option value="46" data-color="blackWhiteColor" data-size="2.9_296_128">SSD1608 · 2.9 黑白</option>
 									</optgroup>
 									<optgroup label="4.2 寸">
 										<option value="01" data-color="blackWhiteColor" data-size="4.2_400_300">4.2 黑白 (UC8176)</option>
@@ -528,6 +536,25 @@
 							<button type="button" class="btn ghost" onclick="applyRecommended()">一键推荐配置</button>
 							<button id="setDriverbutton" type="button" class="btn primary" onclick="setDriver()">应用型号 / 引脚</button>
 						</div>
+					</section>
+
+					<section class="card">
+						<div class="card-head">
+							<h2>蓝牙 OTA 升级</h2>
+							<span class="muted">Secure DFU</span>
+						</div>
+						<div class="grid-2">
+							<label class="field span-2">
+								<span>升级包（-ota.zip）</span>
+								<input id="otaFile" type="file" accept=".zip">
+							</label>
+						</div>
+						<div class="row end" style="margin-top:8px; align-items:center; gap:10px">
+							<span id="otaStatus" class="muted" style="margin-right:auto"></span>
+							<button id="otaButton" type="button" class="btn primary" onclick="startOta()">开始升级</button>
+						</div>
+						<progress id="otaProgress" max="100" value="0" style="width:100%; height:10px; margin-top:10px; display:none"></progress>
+						<p class="muted">选择生成目录的 EPD-nRF52-ota.zip（大中型屏）或 EPD-nRF52-Small-ota.zip（2.13/2.9 小屏）。升级时保持蓝牙连接和供电，设备会自动进入 DFU 模式并重启。</p>
 					</section>
 
 					<section class="card">
@@ -595,10 +622,11 @@
 	<script type="text/javascript" src="js/rle.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/paint.js?v=20261022c"></script>
 	<script type="text/javascript" src="js/crop.js?v=20261022c"></script>
-	<script type="text/javascript" src="js/main.js?v=20261221a"></script>
+	<script type="text/javascript" src="js/main.js?v=20261222a"></script>
 	<script type="text/javascript" src="js/ui.js?v=20261218a"></script>
 	<script type="text/javascript" src="js/qrcode.min.js?v=20261218a"></script>
 	<script type="text/javascript" src="js/features.js?v=20261218a"></script>
+	<script type="text/javascript" src="js/ota.js?v=20261222c"></script>
 </body>
 
 </html>

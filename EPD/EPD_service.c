@@ -27,9 +27,15 @@
 #include "sdk_macros.h"
 
 #if defined(S112)
-// 默认型号 0x18 = SSD1680_213_LANDSCAPE_CCW (盒马价签 2.13寸 横屏逆时针), 首次上电即按实际屏幕渲染
+#if defined(EPD_FW_SMALL)
+// 小屏固件默认 0x18 = SSD1680_213_LANDSCAPE_CCW (盒马价签 2.13寸 横屏逆时针)
 #define EPD_CFG_52811 {0x14, 0x13, 0x06, 0x05, 0x04, 0x03, 0x02, 0x18, 0xFF, 0x12, 0x07}
+#define EPD_CFG_52810 {0x14, 0x13, 0x12, 0x11, 0x10, 0x0F, 0x0E, 0x18, 0xFF, 0x0D, 0x02}
+#else
+// 大中屏固件默认 0x02 = SSD1619_420_BWR (4.2 寸三色 1619)
+#define EPD_CFG_52811 {0x14, 0x13, 0x06, 0x05, 0x04, 0x03, 0x02, 0x02, 0xFF, 0x12, 0x07}
 #define EPD_CFG_52810 {0x14, 0x13, 0x12, 0x11, 0x10, 0x0F, 0x0E, 0x02, 0xFF, 0x0D, 0x02}
+#endif
 #else
 #define EPD_CFG_DEFAULT {0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x03, 0x09, 0x03}
 // #define EPD_CFG_DEFAULT {0x05, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x01, 0x07}
@@ -81,22 +87,36 @@ static uint32_t rle_decompress_from(const uint8_t* src, uint32_t src_len, uint32
 
 // 2.13寸 JD79668 2bpp 三色型号已随 Flash 精简移除, 固件内不再有 2bpp 型号
 
+#if defined(EPD_FW_SMALL)
+static bool epd_is_290_model(epd_model_id_t id) {
+    return id >= SSD1675_290_BWR && id <= SSD1608_290_BW;
+}
+#endif
+
 // 面板物理竖装、实际横屏观看的型号: 返回 GFX_Rotate (0/1/2/3 = 0/90/180/270)
 static uint8_t epd_model_rotation(epd_model_t* epd) {
+#if defined(EPD_FW_SMALL)
     switch (epd->id) {
         case SSD1680_213_LANDSCAPE_CCW:
             return 3;  // 270: 日历/图片按横屏排版, 写屏时自动转 90°
         case SSD1680_213_LANDSCAPE_CW:
             return 1;  // 90: 反方向(画面上下颠倒时改用它)
         default:
-            return 0;  // 0x16: 不旋转, 与之前验证通过的版本行为一致
+            return epd_is_290_model(epd->id) ? 3 : 0;  // 2.9 寸横屏 270°; 0x16 不旋转
     }
+#else
+    return 0;
+#endif
 }
 
-// 支持时钟模式局刷的型号: 2.13 横屏逆时针(0x18) + 4.2 寸 SSD1619(0x04/0x02) + 4.2 寸 UC8176(0x01/0x03)
+// 支持时钟模式局刷的型号: 小屏 2.13/2.9; 大中屏 4.2 SSD1619 / UC8176
 static bool epd_partial_model(epd_model_t* epd) {
-    return epd->id == SSD1680_213_LANDSCAPE_CCW || epd->id == SSD1619_420_BW || epd->id == SSD1619_420_BWR ||
-           epd->id == UC8176_420_BW || epd->id == UC8176_420_BWR;
+#if defined(EPD_FW_SMALL)
+    return epd->id == SSD1680_213_LANDSCAPE_CCW || epd_is_290_model(epd->id);
+#else
+    return epd->id == SSD1619_420_BW || epd->id == SSD1619_420_BWR || epd->id == UC8176_420_BW ||
+           epd->id == UC8176_420_BWR;
+#endif
 }
 
 // 时钟类模式: 时钟模式与 4.2 寸日历时钟合并模式都按分钟刷新/局刷
@@ -124,8 +144,16 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
     p_epd->epd = epd;  // 供断连/切模式/BLE 命令正确结束局刷会话
     uint8_t rotation = epd_model_rotation(epd);
     bool rot90 = (rotation & 1) != 0;
+#if defined(EPD_FW_SMALL)
     // 0x18 与东山固件一致: 窗口 X+8 后可见列 8..129 全部可用, 排版满幅 250x122, 无四周间隙
-    bool full_bleed = epd->id == SSD1680_213_LANDSCAPE_CCW;
+    // 2.9 寸 128x296 全 128 列可见, 横屏排版满幅 296x128 (紧凑布局同 2.13 寸)
+    bool is_213_ccw = epd->id == SSD1680_213_LANDSCAPE_CCW;
+    bool is_290 = epd_is_290_model(epd->id);
+    bool full_bleed = is_213_ccw || is_290;
+#else
+    bool is_213_ccw = false;
+    bool full_bleed = false;
+#endif
     // 4.2 SSD1619 / UC8176 时钟局刷同样按双帧差分执行; 局刷期间禁止休眠/复位, 保持面板供电
     bool partial_model = epd_partial_model(epd);
     bool use_partial = partial_model && is_clock && partial_ready;
@@ -136,9 +164,10 @@ static void epd_gui_update(void* p_event_data, uint16_t event_size) {
         .color = (use_partial && epd->id != SSD1680_213_LANDSCAPE_CCW && epd->color == COLOR_BWR)
                      ? COLOR_BW
                      : epd->color,
-        // 旋转时排版尺寸取横屏(长边 x 可见短边), 面板仍按 128x250 初始化
+        // 旋转时排版尺寸取横屏(长边 x 可见短边), 面板仍按 128x250 / 128x296 初始化
         .width = rot90 ? (full_bleed ? epd->height : epd->height - 4) : epd->width,  // 旧方案左右各留 2px
-        .height = rot90 ? (full_bleed ? epd->width - 6 : 119) : epd->height,         // 旧方案下移 9px(6+3 余量)
+        .height = rot90 ? (is_213_ccw ? epd->width - 6 : (full_bleed ? epd->width : 119))
+                        : epd->height,  // 2.13 扣 6 列不可见; 2.9 满幅 128; 旧方案下移 9px
         .panel_width = rot90 ? epd->width : 0,
         .panel_height = rot90 ? epd->height : 0,
         .rotation = rotation,

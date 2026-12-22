@@ -15,13 +15,24 @@ static bool s_partial_target = false;    // 当前型号支持局刷
 static bool s_partial_requested = false; // 本次 refresh 走局刷
 static bool s_partial_awake = false;     // 上次刷新后面板保持供电, 双 RAM 内容仍可信
 static uint8_t s_frame_mode = 0;         // 0=正常双写, 1=只写新帧0x24, 2=只写旧帧0x26
+#if defined(EPD_FW_SMALL)
+static uint16_t s_ssd_lut_len = 0; // 2.9 寸 SSD 实测 LUT 寄存器长度 (70/100/120/227)
 
+static bool is_ssd_290(epd_model_t* epd) {
+    return epd->ic == DRV_IC_SSD1680 || epd->ic == DRV_IC_SSD1675 || epd->ic == DRV_IC_SSD1608;
+}
+#else
 static bool is_420_ssd1619(epd_model_t* epd) {
     return epd->id == SSD1619_420_BW || epd->id == SSD1619_420_BWR;
 }
+#endif
 
 static bool partial_target(epd_model_t* epd) {
-    return epd->id == SSD1680_213_LANDSCAPE_CCW || is_420_ssd1619(epd);
+#if defined(EPD_FW_SMALL)
+    return epd->id == SSD1680_213_LANDSCAPE_CCW || is_ssd_290(epd);
+#else
+    return is_420_ssd1619(epd);
+#endif
 }
 
 // 东山 2020 参考固件 (盒马 2.13寸 SSD1680) 的局刷波形 LUT, 159 字节
@@ -39,6 +50,7 @@ static const uint8_t ssd1680_partial_lut[159] = {
     0x22, 0x22, 0x22, 0x22, 0x22, 0x00, 0x00, 0x00, 0x00, 0x22, 0x17, 0x41, 0xB0, 0x32, 0x36,
 };
 
+#if !defined(EPD_FW_SMALL)
 // 4.2 寸 SSD1619 (0x02/0x04) 局刷波形: 取自同主控 4.2 寸参考固件的 SSD1619 局刷 LUT。
 // 前 70 字节写入 0x32, 后 6 字节为配套设置: 0x03 栅压 / 0x04 源压 3 字节 / 0x3a 虚行 / 0x3b 栅宽。
 // 旧帧写 0x26、新帧写 0x24: 相同像素落在 LUT0/LUT3 不驱动, 仅黑↔白变化走 LUT1/LUT2 脉冲。
@@ -50,12 +62,86 @@ static const uint8_t ssd1619_partial_lut[70] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 static const uint8_t ssd1619_partial_cfg[6] = {0x15, 0x41, 0xA8, 0x32, 0x21, 0x06};
+#endif
+
+#if defined(EPD_FW_SMALL)
+// ---- 2.9 寸 128x296 (SSD1680 / SSD1675 / SSD1608) 时钟局刷波形 ----
+// SSD1680 部分刷新 LUT: 70 字节 + 6 字节配套配置 (0x03/0x04/0x2c/0x3a/0x3b)
+static const uint8_t ssd1680_290_lut70[76] = {
+    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x15, 0x41, 0xA8, 0x32, 0x30, 0x0A,
+};
+// SSD1680 部分刷新 LUT (100 字节 LUT + 7 字节配套配置)
+static const uint8_t ssd1680_290_lut100[107] = {
+    0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x15, 0x41, 0xA8, 0x32, 0x50, 0x2C, 0x0B,
+};
+// SSD1675 部分刷新 LUT (120 字节)
+static const uint8_t ssd1675_290_lut120[120] = {
+    0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x80, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+// SSD1675 部分刷新 LUT 备选 (227 字节 LUT + 7 字节配套配置)
+static const uint8_t ssd1675_290_lut227[234] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x9E, 0x00, 0x00, 0x00, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x5E, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x9E,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x5E, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x02, 0x00, 0x00, 0x22, 0x17, 0x41, 0xA8, 0x32, 0x08, 0x04
+};
+// SSD1608 2.9 寸 30 字节全刷 / 局刷 LUT
+static const uint8_t ssd1608_290_lut_full[30] = {
+    0x50, 0xAA, 0x55, 0xAA, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x1F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+static const uint8_t ssd1608_290_lut_partial[30] = {
+    0x10, 0x18, 0x18, 0x08, 0x18, 0x18, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x13, 0x14, 0x44, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+#endif
 
 int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
     static int8_t s_last_temp = 25;
+#if defined(EPD_FW_SMALL)
+    if (epd->ic == DRV_IC_SSD1608) return 0;
+    if (epd->ic == DRV_IC_SSD1680 || epd->ic == DRV_IC_SSD1675) {
+        if (s_partial_requested) return s_last_temp;
+        EPD_Write(SSD16xx_DISP_CTRL2, 0xB1);
+        EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
+        delay(500);
+        EPD_WriteCmd(SSD16xx_TSENSOR_READ);
+        s_last_temp = (int8_t)EPD_ReadByte();
+        return s_last_temp;
+    }
+#else
     // 4.2 SSD1619 局刷会话中不能走 0x22 B1 + 写 159 字节 SSD1680 LUT 的测温流程,
     // 否则会打断局刷会话; 直接沿用上次全刷读到的温度值。
     if (is_420_ssd1619(epd) && s_partial_requested) return s_last_temp;
+#endif
     // 参考固件每次刷新前都执行温度测量(0x1dd10): 0x22 B1 + LUT + 0x20,
     // 固定延时 500ms 后 0x1B 读值。温度寄存器不过期, 局刷波形电压/帧数
     // 才准确; 跳过会导致粒子驱动不完全, 多次局刷后红色析出泛红。
@@ -72,7 +158,7 @@ int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
 static void SSD16xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     // 2.13寸横屏逆时针(0x18): 可见 122 列位于 RAM X 8..129, 窗口起点 +8
     // (与东山固件 write_ram 的 SetWindow(epd, 8, 0, w, h) 一致), 数据按位密排即可满幅显示
-    if (epd->id == SSD1680_213_LANDSCAPE_CCW) x += 8;
+    if (epd->id == SSD1680_213_LANDSCAPE_CCW || epd->ic == DRV_IC_SSD1675) x += 8;
     // 参考固件每次设窗前发 0x11(DATA_STOP, 参数 0x03) 结束上一段 RAM 传输
     EPD_Write(SSD16xx_DATA_STOP, 0x03);
     switch (epd->ic) {
@@ -101,13 +187,70 @@ void SSD16xx_SetPartialFrameMode(epd_model_t* epd, uint8_t mode) {
     if (partial_target(epd)) s_frame_mode = mode;
 }
 
+#if defined(EPD_FW_SMALL)
+// 参考固件探测方式: 向 LUT 寄存器写 0xA5 后读回, 首个非 0xA5 位置即该型号 LUT 深度
+// (255 字节单次传输, 覆盖 70/100/120/227 四种长度; SDK SPI 单次上限 255)
+static uint16_t SSD16xx_DetectLutLen(void) {
+    uint8_t buf[255];
+    for (uint16_t i = 0; i < sizeof(buf); i++) buf[i] = 0xA5;
+    EPD_WriteCmd(SSD16xx_WRITE_LUT);
+    EPD_WriteData(buf, sizeof(buf));
+    EPD_WriteCmd(SSD16xx_READ_LUT);
+    for (uint16_t i = 0; i < sizeof(buf); i++) buf[i] = 0;
+    EPD_ReadData(buf, sizeof(buf));
+    for (uint16_t i = 0; i < sizeof(buf); i++) {
+        if (buf[i] != 0xA5) return i;
+    }
+    return 0;
+}
+
+// 2.9 寸 SSD 局刷 LUT 写入 + 配套电压/时序配置 (参考固件 0x1ca78 逻辑)
+static void SSD16xx_ApplyPartialLut(epd_model_t* epd) {
+    EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
+    const uint8_t* lut;
+    uint8_t len;
+    if (epd->ic == DRV_IC_SSD1680) {
+        bool alt = s_ssd_lut_len == 0x64;
+        lut = alt ? ssd1680_290_lut100 : ssd1680_290_lut70;
+        len = alt ? 100 : 70;
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)lut, len);
+        EPD_Write(SSD16xx_GDV_CTRL, lut[len]);
+        EPD_Write(SSD16xx_SDV_CTRL, lut[len + 1], lut[len + 2], lut[len + 3]);
+        if (alt) {
+            EPD_Write(SSD16xx_VCOM_VOLTAGE, lut[len + 4]);
+            EPD_Write(SSD16xx_DUMMY_LINE, lut[len + 5]);
+            EPD_Write(SSD16xx_GATE_LINE_WIDTH, lut[len + 6]);
+        } else {
+            EPD_Write(SSD16xx_VCOM_VOLTAGE, 0x26);
+            EPD_Write(SSD16xx_DUMMY_LINE, lut[len + 4]);
+            EPD_Write(SSD16xx_GATE_LINE_WIDTH, lut[len + 5]);
+        }
+    } else if (s_ssd_lut_len == 0xE3) {
+        lut = ssd1675_290_lut227;
+        len = 227;
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)lut, len);
+        EPD_Write(0x3F, lut[len]);
+        EPD_Write(SSD16xx_GDV_CTRL, lut[len + 1]);
+        EPD_Write(SSD16xx_SDV_CTRL, lut[len + 2], lut[len + 3], lut[len + 4]);
+        EPD_Write(SSD16xx_VCOM_VOLTAGE, lut[len + 5]);
+    } else {
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)ssd1675_290_lut120, sizeof(ssd1675_290_lut120));
+    }
+    if (epd->color == COLOR_BW) {
+        EPD_Write(0x37, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00);
+    }
+}
+#endif
+
 void SSD16xx_Init(epd_model_t* epd) {
     s_partial_target = partial_target(epd);
     // 仅分钟局刷沿用上一次的模拟/波形状态, 不做软复位; 全刷(整点/对时/首帧)仍完整复位
     if (s_partial_target && s_partial_awake && s_partial_requested) {
-        if (is_420_ssd1619(epd)) {
-            // 4.2 SSD1619 局刷: 保持上次刷新的寄存器与供电状态, 只恢复数据入口/窗口;
-            // 局刷波形与电压由下一次 refresh 重新写入
+#if defined(EPD_FW_SMALL)
+        if (is_ssd_290(epd)) {
             SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
             return;
         }
@@ -118,6 +261,10 @@ void SSD16xx_Init(epd_model_t* epd) {
         EPD_Write(SSD16xx_SDV_CTRL, 0x4B, 0xA8, 0x3A);
         EPD_Write(SSD16xx_BORDER_CTRL, 0x60);
         EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+#else
+        // 4.2 SSD1619 局刷: 保持上次刷新的寄存器与供电状态, 只恢复数据入口/窗口;
+        // 局刷波形与电压由下一次 refresh 重新写入
+#endif
         SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
         return;
     }
@@ -126,6 +273,40 @@ void SSD16xx_Init(epd_model_t* epd) {
     s_frame_mode = 0;
 
     EPD_Reset(true, 10);
+#if defined(EPD_FW_SMALL)
+    // ---- 2.9 寸 SSD1680 / SSD1675 / SSD1608 ----
+    if (is_ssd_290(epd)) {
+        if (epd->ic != DRV_IC_SSD1608) {
+            EPD_WriteCmd(SSD16xx_SW_RESET);
+            SSD16xx_WaitBusy(200);
+            // 读取 LUT 寄存器深度, 用于选择对应的局刷波形表
+            s_ssd_lut_len = SSD16xx_DetectLutLen();
+        }
+        EPD_Write(SSD16xx_GDO_CTR, (epd->height - 1) & 0xFF, (epd->height - 1) >> 8, 0x00);
+        if (epd->ic == DRV_IC_SSD1608) {
+            // 单 RAM 经典 2.9 黑白: 不做软复位, 30 字节 LUT 在 refresh 时写入
+            EPD_Write(SSD16xx_SOFTSTART, 0xD7, 0xD6, 0x9D);
+            EPD_Write(SSD16xx_VCOM_VOLTAGE, 0xA8);
+            EPD_Write(SSD16xx_DUMMY_LINE, 0x1A);
+            EPD_Write(SSD16xx_GATE_LINE_WIDTH, 0x08);
+            EPD_Write(SSD16xx_BORDER_CTRL, 0x03);
+        } else {
+            if (epd->ic == DRV_IC_SSD1680) {
+                EPD_Write(SSD16xx_ANALOG_BLOCK_CTRL, 0x54);
+                EPD_Write(SSD16xx_DIGITAL_BLOCK_CTRL, 0x3B);
+                EPD_Write(SSD16xx_VCOM_CTRL, 0x04, 0x63);
+                EPD_Write(SSD16xx_SOFTSTART, 0x8B, 0x9C, 0x96, 0x0F);
+                EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
+            } else {
+                EPD_Write(SSD16xx_BORDER_CTRL, 0x05);
+            }
+            EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+            EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
+        }
+        SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+        return;
+    }
+#endif
 
     EPD_WriteCmd(SSD16xx_SW_RESET);
     SSD16xx_WaitBusy(200);
@@ -139,36 +320,62 @@ void SSD16xx_Init(epd_model_t* epd) {
 static void SSD16xx_Refresh(epd_model_t* epd) {
     EPD_DEBUG("refresh begin");
 
-    // 0x18: 逐字节复刻东山 2020 参考固件 (0x1dd30 + 0x1dee0)。
-    // 参考 0x1dee0 按 seq 的 bit4 分流: bit4==0(局刷 0xEC)先写 0x32 用户 LUT;
-    // bit4==1(全刷 0xF7)跳过 LUT, 直接用面板 OTP 出厂全刷波形(含红粒子
-    // 复位相位)。若全刷误用局刷 LUT, 红粒子无复位, 背景会逐次泛红。
-    // 局刷: 0x21 00 00 + 0x22 EC + LUT + 0x20, 等 BUSY;
-    // 全刷: 0x21 40/80 00 + 0x22 F7 + 0x20 (不写 LUT), 等 BUSY;
-    // 之后仅重设窗口。参考固件无 0x83 收尾(0x1dd8c 为死代码, 勿模仿)。
+#if defined(EPD_FW_SMALL)
+    if (epd->ic == DRV_IC_SSD1608) {
+        // 单 RAM 2.9 黑白: 全刷/局刷切换 30 字节 LUT, 走 0xC4 更新序列
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)(s_partial_requested ? ssd1608_290_lut_partial : ssd1608_290_lut_full), 30);
+        SSD16xx_Update(0xC4);
+        SSD16xx_WaitBusy(30000);
+        EPD_WriteCmd(0xFF);  // NOP
+        SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+        s_partial_requested = false;
+        s_partial_awake = true;
+        EPD_DEBUG("refresh end");
+        return;
+    }
+    if (epd->ic == DRV_IC_SSD1680 || epd->ic == DRV_IC_SSD1675) {
+        if (s_partial_requested) {
+            SSD16xx_ApplyPartialLut(epd);
+            SSD16xx_Update(epd->ic == DRV_IC_SSD1680 ? 0xC7 : 0xFF);
+        } else {
+            EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
+            SSD16xx_Update(0xF7);
+        }
+        SSD16xx_WaitBusy(30000);
+        SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+        s_partial_requested = false;
+        s_partial_awake = true;
+        EPD_DEBUG("refresh end");
+        return;
+    }
+#endif
+
+    // 0x18 / 4.2 SSD1619: 时钟局刷双帧差分
     if (s_partial_target) {
         if (s_partial_requested) {
-            if (is_420_ssd1619(epd)) {
-                // 4.2 SSD1619 局刷: 0x21 00 00 + 70 字节局刷 LUT 与配套电压/时序 + 0x22 C7 + 0x20
-                EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
-                EPD_WriteCmd(SSD16xx_WRITE_LUT);
-                EPD_WriteData((uint8_t*)ssd1619_partial_lut, sizeof(ssd1619_partial_lut));
-                EPD_Write(SSD16xx_GDV_CTRL, ssd1619_partial_cfg[0]);
-                EPD_Write(SSD16xx_SDV_CTRL, ssd1619_partial_cfg[1], ssd1619_partial_cfg[2],
-                          ssd1619_partial_cfg[3]);
-                EPD_Write(SSD16xx_VCOM_VOLTAGE, 0x26);
-                EPD_Write(SSD16xx_DUMMY_LINE, ssd1619_partial_cfg[4]);
-                EPD_Write(SSD16xx_GATE_LINE_WIDTH, ssd1619_partial_cfg[5]);
-                SSD16xx_Update(0xC7);
-                SSD16xx_WaitBusy(30000);
-            } else {
-                EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
-                EPD_Write(SSD16xx_DISP_CTRL2, 0xEC);
-                EPD_WriteCmd(SSD16xx_WRITE_LUT);
-                EPD_WriteData((uint8_t*)ssd1680_partial_lut, sizeof(ssd1680_partial_lut));
-                EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
-                SSD16xx_WaitBusy(30000);
-            }
+#if defined(EPD_FW_SMALL)
+            // 2.13 寸 (0x18) 局刷: 0x21 00 00 + 0x22 EC + LUT 159 字节 + 0x20
+            EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
+            EPD_Write(SSD16xx_DISP_CTRL2, 0xEC);
+            EPD_WriteCmd(SSD16xx_WRITE_LUT);
+            EPD_WriteData((uint8_t*)ssd1680_partial_lut, sizeof(ssd1680_partial_lut));
+            EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
+            SSD16xx_WaitBusy(30000);
+#else
+            // 4.2 SSD1619 局刷: 0x21 00 00 + 70 字节局刷 LUT 与配套电压/时序 + 0x22 C7 + 0x20
+            EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
+            EPD_WriteCmd(SSD16xx_WRITE_LUT);
+            EPD_WriteData((uint8_t*)ssd1619_partial_lut, sizeof(ssd1619_partial_lut));
+            EPD_Write(SSD16xx_GDV_CTRL, ssd1619_partial_cfg[0]);
+            EPD_Write(SSD16xx_SDV_CTRL, ssd1619_partial_cfg[1], ssd1619_partial_cfg[2],
+                      ssd1619_partial_cfg[3]);
+            EPD_Write(SSD16xx_VCOM_VOLTAGE, 0x26);
+            EPD_Write(SSD16xx_DUMMY_LINE, ssd1619_partial_cfg[4]);
+            EPD_Write(SSD16xx_GATE_LINE_WIDTH, ssd1619_partial_cfg[5]);
+            SSD16xx_Update(0xC7);
+            SSD16xx_WaitBusy(30000);
+#endif
         } else {
             EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
             EPD_Write(SSD16xx_DISP_CTRL2, 0xF7);
@@ -196,8 +403,21 @@ void SSD16xx_Clear(epd_model_t* epd, bool refresh) {
 
     SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
 
-    EPD_FillRAM(SSD16xx_WRITE_RAM1, 0xFF, ram_bytes);
-    EPD_FillRAM(SSD16xx_WRITE_RAM2, 0xFF, ram_bytes);
+#if defined(EPD_FW_SMALL)
+    if (epd->ic == DRV_IC_SSD1608) {
+        EPD_FillRAM(SSD16xx_WRITE_RAM1, 0xFF, ram_bytes);
+    } else if (epd->ic == DRV_IC_SSD1680) {
+        // SSD1680 2.9: 使用 0x46/0x47 自动写固定图案清屏
+        EPD_Write(SSD16xx_AUTO_WRITE_RED_RAM, 0xE5);
+        SSD16xx_WaitBusy(UINT16_MAX);
+        EPD_Write(SSD16xx_AUTO_WRITE_BW_RAM, 0xE5);
+        SSD16xx_WaitBusy(UINT16_MAX);
+    } else
+#endif
+    {
+        EPD_FillRAM(SSD16xx_WRITE_RAM1, 0xFF, ram_bytes);
+        EPD_FillRAM(SSD16xx_WRITE_RAM2, 0xFF, ram_bytes);
+    }
 
     if (refresh) SSD16xx_Refresh(epd);
 }
@@ -210,6 +430,18 @@ void SSD16xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16
     if (x + w > epd->width || y + h > epd->height) return;
 
     SSD16xx_SetWindow(epd, x, y, w, h);
+
+#if defined(EPD_FW_SMALL)
+    // 单 RAM 2.9 黑白 (SSD1608): 仅写 0x24; 局刷第二遍旧帧重绘直接忽略
+    if (epd->ic == DRV_IC_SSD1608) {
+        if (s_partial_target && s_frame_mode == 2) return;
+        EPD_WriteCmd(SSD16xx_WRITE_RAM1);
+        for (uint16_t i = 0; i < h; i++) {
+            for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
+        }
+        return;
+    }
+#endif
 
     // 参考固件 frame_mode: 1=新帧只写 0x24, 2=旧帧只写 0x26(黑色数据), 0=正常双写
     if (s_partial_target && s_frame_mode == 2) {
@@ -297,10 +529,7 @@ static const epd_driver_t epd_drv_ssd16xx = {
     .read_busy = SSD16xx_ReadBusy,
 };
 
-// SSD1619 400x300 Black/White/Red
-const epd_model_t epd_ssd1619_420_bwr = {SSD1619_420_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 400, 300};
-// SSD1619 400x300 Black/White
-const epd_model_t epd_ssd1619_420_bw = {SSD1619_420_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1619, 400, 300};
+#if defined(EPD_FW_SMALL)
 // SSD1680/SSD1675 128x250 (2.13寸) Black/White/Red, 1bpp 双 RAM 方案
 // 注: SSD1680 命令兼容, 驱动复用 SSD1619 (DRV_IC_SSD1619)
 const epd_model_t epd_ssd1680_213_portrait = {SSD1680_213_PORTRAIT, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
@@ -308,9 +537,21 @@ const epd_model_t epd_ssd1680_213_portrait = {SSD1680_213_PORTRAIT, COLOR_BWR, &
 const epd_model_t epd_ssd1680_213_landscape_cw = {SSD1680_213_LANDSCAPE_CW, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
 // 同上, 横屏(逆时针 90°)
 const epd_model_t epd_ssd1680_213_landscape_ccw = {SSD1680_213_LANDSCAPE_CCW, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 128, 250};
+// SSD16xx 通用时序 (与 0x16 同族 1bpp 双 RAM)
+const epd_model_t epd_ssd16xx_360_bwr = {SSD16XX_360_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 240, 360};
+// 2.9 寸 128x296 黑白 / 三色 (横屏 270° 紧凑排版在 epd_service 中处理)
+const epd_model_t epd_ssd1675_290_bwr = {SSD1675_290_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1675, 128, 296};
+const epd_model_t epd_ssd1675_290_bw = {SSD1675_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1675, 128, 296};
+const epd_model_t epd_ssd1680_290_bwr = {SSD1680_290_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 296};
+const epd_model_t epd_ssd1680_290_bw = {SSD1680_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1680, 128, 296};
+const epd_model_t epd_ssd1608_290_bw = {SSD1608_290_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1608, 128, 296};
+#else
+// SSD1619 400x300 Black/White/Red
+const epd_model_t epd_ssd1619_420_bwr = {SSD1619_420_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 400, 300};
+// SSD1619 400x300 Black/White
+const epd_model_t epd_ssd1619_420_bw = {SSD1619_420_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1619, 400, 300};
 // SSD1677 880x528 Black/White/Red
 const epd_model_t epd_ssd1677_750_bwr = {SSD1677_750_HD_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1677, 880, 528};
 // SSD1677 880x528 Black/White
 const epd_model_t epd_ssd1677_750_bw = {SSD1677_750_HD_BW, COLOR_BW, &epd_drv_ssd16xx, DRV_IC_SSD1677, 880, 528};
-// SSD16xx 通用时序 (与 0x16 同族 1bpp 双 RAM)
-const epd_model_t epd_ssd16xx_360_bwr = {SSD16XX_360_BWR, COLOR_BWR, &epd_drv_ssd16xx, DRV_IC_SSD1619, 240, 360};
+#endif
