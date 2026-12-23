@@ -99,7 +99,7 @@ async function write(cmd, data, withResponse = true) {
 
 async function writeImage(data, step = 'bw') {
   const chunkSize = document.getElementById('mtusize').value - 2;
-  const interleavedCount = document.getElementById('interleavedcount').value;
+  const interleavedCount = parseInt(document.getElementById('interleavedcount').value) || 0;
   let noReplyCount = interleavedCount;
   let totalRleLength = 0;
   const stepText = step === 'bw' ? '数据块' : '红色块';
@@ -131,14 +131,19 @@ async function writeImage(data, step = 'bw') {
       (step === 'bw' ? 0x00 : 0x01) | (i === 0 ? 0x02 : 0x00) | (useRle ? 0x04 : 0x00),
       ...chunk,
     ];
-    if (noReplyCount > 0) {
-      await write(EpdCmd.WRITE_IMG, payload, false);
+    // 最后一块必须带应答: RLE 压缩后总块数可能少于应答间隔, 否则整包都走
+    // writeValueWithoutResponse, Windows/Chrome 连发时丢包不会被发现,
+    // 设备数据不完整(甚至首块丢失)后仍会执行刷新, 屏幕看起来"没刷新"。
+    const isLast = i === totalChunks - 1;
+    if (noReplyCount > 0 && !isLast) {
+      if (!(await write(EpdCmd.WRITE_IMG, payload, false))) return false;
       noReplyCount--;
     } else {
-      await write(EpdCmd.WRITE_IMG, payload, true);
+      if (!(await write(EpdCmd.WRITE_IMG, payload, true))) return false;
       noReplyCount = interleavedCount;
     }
   }
+  return true;
 }
 
 async function setDriver() {
@@ -275,8 +280,9 @@ function rotatePlane90(data, width, height, counterClockwise, colOffset = 0) {
 }
 
 // 把处理好的位图送到设备并刷新（传图 / 轮播 / 价签共用）
+// 返回 true 表示所有指令与数据块均已成功写入, 任意一步失败返回 false
 async function sendProcessed(processedData, ditherMode, driverValue) {
-  await write(EpdCmd.INIT);
+  if (!(await write(EpdCmd.INIT))) return false;
 
   // 面板横装方案(2.13 的 17/18 与 2.9 寸 0x40-0x46): 画布是横屏, 送屏前转 90° 成面板竖屏数据
   const rotDriver = ['17', '18', '40', '41', '42', '43', '44', '45', '46'].includes(driverValue);
@@ -289,31 +295,31 @@ async function sendProcessed(processedData, ditherMode, driverValue) {
     let blackWhiteData = processedData.slice(0, halfLength);
     let redWhiteData = processedData.slice(halfLength);
     if (['08', '09', '0e', '0f'].includes(driverValue)) {
-      await writeImage(convertUC8159(blackWhiteData, redWhiteData), 'bw');
+      if (!(await writeImage(convertUC8159(blackWhiteData, redWhiteData), 'bw'))) return false;
     } else {
       if (rotDriver) {
         blackWhiteData = rotatePlane90(blackWhiteData, canvas.width, canvas.height, rotCCW, rotInset);
         redWhiteData = rotatePlane90(redWhiteData, canvas.width, canvas.height, rotCCW, rotInset);
       }
-      await writeImage(blackWhiteData, 'bw');
-      await writeImage(redWhiteData, 'red');
+      if (!(await writeImage(blackWhiteData, 'bw'))) return false;
+      if (!(await writeImage(redWhiteData, 'red'))) return false;
     }
   } else if (ditherMode === 'blackWhiteColor') {
     if (['08', '09', '0e', '0f'].includes(driverValue)) {
       const emptyData = new Uint8Array(processedData.length).fill(0xFF);
-      await writeImage(convertUC8159(processedData, emptyData), 'bw');
+      if (!(await writeImage(convertUC8159(processedData, emptyData), 'bw'))) return false;
     } else {
       const bwData = rotDriver ? rotatePlane90(processedData, canvas.width, canvas.height, rotCCW, rotInset) : processedData;
-      await writeImage(bwData, 'bw');
+      if (!(await writeImage(bwData, 'bw'))) return false;
     }
   } else if (ditherMode === 'fourColor' || ditherMode === 'sixColor' || ditherMode === 'threeColor2bpp') {
-    await writeImage(processedData, 'bw');
+    if (!(await writeImage(processedData, 'bw'))) return false;
   } else {
     addLog("当前固件不支持此颜色模式。");
-    return;
+    return false;
   }
 
-  await write(EpdCmd.REFRESH);
+  return await write(EpdCmd.REFRESH);
 }
 
 async function sendimg() {
@@ -343,11 +349,22 @@ async function sendimg() {
 
   updateButtonStatus(true);
 
-  await sendProcessed(processedData, ditherMode, epdDriverSelect.value);
-
-  updateButtonStatus();
+  let ok = false;
+  try {
+    ok = await sendProcessed(processedData, ditherMode, epdDriverSelect.value);
+  } finally {
+    updateButtonStatus();
+  }
 
   const sendTime = (new Date().getTime() - startTime) / 1000.0;
+  if (!ok) {
+    addLog(`发送失败！耗时: ${sendTime}s（请查看通信日志）`);
+    setStatus(`发送失败！耗时: ${sendTime}s`);
+    setTimeout(() => {
+      status.textContent = '';
+    }, 5000);
+    return;
+  }
   addLog(`发送完成！耗时: ${sendTime}s`);
   setStatus(`发送完成！耗时: ${sendTime}s`);
   addLog("屏幕刷新完成前请不要操作。");
