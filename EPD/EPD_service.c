@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "strfmt.h"
+
 #include "EPD_flash.h"
 #include "EPD_driver.h"
 #include "app_scheduler.h"

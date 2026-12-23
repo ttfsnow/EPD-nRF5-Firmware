@@ -13,10 +13,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "sdk_config.h"
 #include "ble.h"
-#include "ble_advdata.h"
-#include "ble_advertising.h"
-#include "ble_conn_params.h"
 #include "ble_dfu.h"
 #include "ble_hci.h"
 #include "ble_srv_common.h"
@@ -25,19 +23,24 @@
 #if defined(S112)
 #include "nrf_ble_gatt.h"
 #include "nrf_bootloader_info.h"
+#include "nrf_gpiote.h"
 #include "nrf_sdh.h"
 #include "nrf_sdh_ble.h"
 #include "nrf_sdh_soc.h"
 #else
+#include "ble_advdata.h"
+#include "ble_advertising.h"
+#include "ble_conn_params.h"
 #include "fstorage.h"
 #include "softdevice_handler.h"
+#include "app_timer.h"
+#include "nrf_drv_gpiote.h"
 #endif
 #include "EPD_service.h"
 #include "app_error.h"
 #include "app_scheduler.h"
-#include "app_timer.h"
 #include "main.h"
-#include "nrf_drv_gpiote.h"
+#include "strfmt.h"
 #include "nrf_drv_wdt.h"
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
@@ -87,9 +90,17 @@
 
 #if defined(S112)
 NRF_BLE_GATT_DEF(m_gatt);                                                               /**< GATT module instance. */
-BLE_ADVERTISING_DEF(m_advertising);                                                     /**< Advertising module instance. */
+static uint8_t                           m_adv_handle = BLE_GAP_ADV_SET_HANDLE_NOT_SET; /**< Advertising handle. */
+static uint8_t                           m_adv_buf[BLE_GAP_ADV_SET_DATA_SIZE_MAX];     /**< Advertising data. */
+static uint8_t                           m_adv_sr_buf[BLE_GAP_ADV_SET_DATA_SIZE_MAX];  /**< Scan response data. */
+static ble_gap_adv_data_t                m_adv_data;                                    /**< Advertising data buffers. */
+static ble_gap_adv_params_t              m_adv_params;                                  /**< Advertising parameters. */
+static bool                              m_advertising = false;                          /**< Advertising active. */
+static bool                              m_adv_on_disconnect = true;                     /**< Restart advertising on disconnect. */
+static bool                              m_conn_params_retry = false;                    /**< Request connection parameters on first write. */
 #else
 static ble_dfu_t                         m_dfus;                                        /**< Structure used to identify the DFU service. */
+BLE_ADVERTISING_DEF(m_advertising);                                                     /**< Advertising module instance. */
 #endif
 static uint16_t                          m_conn_handle = BLE_CONN_HANDLE_INVALID;       /**< Handle of the current connection. */
 static ble_uuid_t                        m_adv_uuids[] = {{BLE_UUID_EPD_SVC, \
@@ -97,7 +108,9 @@ static ble_uuid_t                        m_adv_uuids[] = {{BLE_UUID_EPD_SVC, \
 
 BLE_EPD_DEF(m_epd);                                                                     /**< Structure to identify the EPD Service. */
 static uint32_t                          m_timestamp = 1735689600;                      /**< Current timestamp. */
+#if !defined(S112)
 APP_TIMER_DEF(m_clock_timer_id);                                                        /**< Clock timer. */
+#endif
 static nrf_drv_wdt_channel_id            m_wdt_channel_id;
 static uint32_t                          m_wdt_last_feed_time = 0;
 static uint32_t                          m_resetreas;
@@ -123,9 +136,18 @@ uint32_t timestamp(void) { return m_timestamp; }
 
 // set the timestamp
 void set_timestamp(uint32_t timestamp) {
+#if defined(S112)
+    NVIC_DisableIRQ(RTC1_IRQn);
+    m_timestamp = timestamp;
+    NRF_RTC1->EVENTS_COMPARE[0] = 0;
+    NRF_RTC1->CC[0] = (NRF_RTC1->COUNTER + 16384) & 0xFFFFFF;
+    NVIC_ClearPendingIRQ(RTC1_IRQn);
+    NVIC_EnableIRQ(RTC1_IRQn);
+#else
     app_timer_stop(m_clock_timer_id);
     m_timestamp = timestamp;
     app_timer_start(m_clock_timer_id, CLOCK_TIMER_INTERVAL, NULL);
+#endif
 }
 
 // reload the wdt channel
@@ -153,24 +175,13 @@ NRF_SDH_STATE_OBSERVER(m_buttonless_dfu_state_obs, 0) = {
     .handler = buttonless_dfu_sdh_state_observer,
 };
 
-static void advertising_config_get(ble_adv_modes_config_t* p_config) {
-    memset(p_config, 0, sizeof(ble_adv_modes_config_t));
-
-    p_config->ble_adv_fast_enabled = true;
-    p_config->ble_adv_fast_interval = APP_ADV_INTERVAL;
-    p_config->ble_adv_fast_timeout = APP_ADV_TIMEOUT_IN_SECONDS * 100;
-}
-
 static void ble_dfu_evt_handler(ble_dfu_buttonless_evt_type_t event) {
     switch (event) {
         case BLE_DFU_EVT_BOOTLOADER_ENTER_PREPARE: {
             NRF_LOG_INFO("Device is preparing to enter bootloader mode.");
 
             // Prevent device from advertising on disconnect.
-            ble_adv_modes_config_t config;
-            advertising_config_get(&config);
-            config.ble_adv_on_disconnect_disabled = true;
-            ble_advertising_modes_config_set(&m_advertising, &config);
+            m_adv_on_disconnect = false;
 
             // Disconnect all other bonded devices that currently are connected.
             // This is required to receive a service changed indication
@@ -236,21 +247,45 @@ static void scheduler_init(void) { APP_SCHED_INIT(SCHED_MAX_EVENT_DATA_SIZE, SCH
  * @details Initializes the timer module. This creates and starts application timers.
  */
 static void timers_init(void) {
-    // Initialize timer module.
 #if defined(S112)
-    APP_ERROR_CHECK(app_timer_init());
+    // RTC1 1Hz 定时: 16 kHz (prescaler=1), 每秒触发一次 COMPARE0 中断
+    NRF_RTC1->TASKS_STOP = 1;
+    NRF_RTC1->TASKS_CLEAR = 1;
+    NRF_RTC1->PRESCALER = 1;
+    NRF_RTC1->CC[0] = 16383;
+    NRF_RTC1->EVTENCLR = 0xFFFFFFFF;
+    NRF_RTC1->EVTENSET = RTC_EVTENSET_COMPARE0_Msk;
+    NRF_RTC1->INTENCLR = 0xFFFFFFFF;
+    NRF_RTC1->INTENSET = RTC_INTENSET_COMPARE0_Msk;
+    NVIC_SetPriority(RTC1_IRQn, APP_TIMER_CONFIG_IRQ_PRIORITY);
+    NVIC_ClearPendingIRQ(RTC1_IRQn);
+    NVIC_EnableIRQ(RTC1_IRQn);
+    NRF_RTC1->TASKS_START = 1;
 #else
+    // Initialize timer module.
     APP_TIMER_INIT(APP_TIMER_PRESCALER, APP_TIMER_OP_QUEUE_SIZE, false);
-#endif
     // Create timers.
     APP_ERROR_CHECK(app_timer_create(&m_clock_timer_id, APP_TIMER_MODE_REPEATED, clock_timer_timeout_handler));
+#endif
 }
+
+#if defined(S112)
+void RTC1_IRQHandler(void) {
+    if (NRF_RTC1->EVENTS_COMPARE[0]) {
+        NRF_RTC1->EVENTS_COMPARE[0] = 0;
+        NRF_RTC1->CC[0] = (NRF_RTC1->COUNTER + 16384) & 0xFFFFFF;
+        clock_timer_timeout_handler(NULL);
+    }
+}
+#endif
 
 /**@brief Function for starting application timers.
  */
 static void application_timers_start(void) {
+#if !defined(S112)
     // Start application timers.
     APP_ERROR_CHECK(app_timer_start(m_clock_timer_id, CLOCK_TIMER_INTERVAL, NULL));
+#endif
 }
 
 /**@brief Function for putting the chip into sleep mode.
@@ -322,6 +357,17 @@ static void gap_params_init(void) {
     APP_ERROR_CHECK(sd_ble_gap_ppcp_set(&gap_conn_params));
 }
 
+#if defined(S112)
+static void request_conn_params(void) {
+    ble_gap_conn_params_t params = {
+        .min_conn_interval = MIN_CONN_INTERVAL,
+        .max_conn_interval = MAX_CONN_INTERVAL,
+        .slave_latency = SLAVE_LATENCY,
+        .conn_sup_timeout = CONN_SUP_TIMEOUT,
+    };
+    (void)sd_ble_gap_conn_param_update(m_conn_handle, &params);
+}
+#else
 /**@brief Function for handling an event from the Connection Parameters Module.
  *
  * @details This function will be called for all events in the Connection Parameters Module
@@ -363,16 +409,49 @@ static void conn_params_init(void) {
 
     APP_ERROR_CHECK(ble_conn_params_init(&cp_init));
 }
+#endif
 
 static void advertising_start(void) {
     NRF_LOG_INFO("advertising start\n");
 #if defined(S112)
-    APP_ERROR_CHECK(ble_advertising_start(&m_advertising, BLE_ADV_MODE_FAST));
+    if (m_advertising) return;
+    APP_ERROR_CHECK(sd_ble_gap_adv_set_configure(&m_adv_handle, &m_adv_data, &m_adv_params));
+    APP_ERROR_CHECK(sd_ble_gap_adv_start(m_adv_handle, APP_BLE_CONN_CFG_TAG));
+    m_advertising = true;
 #else
     APP_ERROR_CHECK(ble_advertising_start(BLE_ADV_MODE_FAST));
 #endif
 }
 
+#if defined(S112)
+void GPIOTE_IRQHandler(void) {
+    if (NRF_GPIOTE->EVENTS_IN[0]) {
+        NRF_GPIOTE->EVENTS_IN[0] = 0;
+        NRF_GPIOTE->INTENCLR = GPIOTE_INTENCLR_IN0_Msk;
+        NRF_GPIOTE->CONFIG[0] = 0;
+        NVIC_DisableIRQ(GPIOTE_IRQn);
+
+        // blink LED on wakeup
+        EPD_LED_BLINK();
+
+        advertising_start();
+    }
+}
+
+static void setup_wakeup_pin(uint32_t pin) {
+    NRF_LOG_DEBUG("Setting up wakeup pin\n");
+
+    nrf_gpio_cfg_input(pin, NRF_GPIO_PIN_NOPULL);
+    NRF_GPIOTE->INTENCLR = 0xFFFFFFFF;
+    NRF_GPIOTE->CONFIG[0] = (GPIOTE_CONFIG_MODE_Event << GPIOTE_CONFIG_MODE_Pos) |
+                            ((pin << GPIOTE_CONFIG_PSEL_Pos) & GPIOTE_CONFIG_PSEL_Msk) |
+                            (NRF_GPIOTE_POLARITY_LOTOHI << GPIOTE_CONFIG_POLARITY_Pos);
+    NRF_GPIOTE->EVENTS_IN[0] = 0;
+    NRF_GPIOTE->INTENSET = GPIOTE_INTENSET_IN0_Msk;
+    NVIC_ClearPendingIRQ(GPIOTE_IRQn);
+    NVIC_EnableIRQ(GPIOTE_IRQn);
+}
+#else
 void gpiote_evt_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_t action) {
     NRF_LOG_DEBUG("pin: %d, event: %d\n", pin, action);
 
@@ -394,6 +473,7 @@ static void setup_wakeup_pin(nrf_drv_gpiote_pin_t pin) {
     APP_ERROR_CHECK(nrf_drv_gpiote_in_init(pin, &config, gpiote_evt_handler));
     nrf_drv_gpiote_in_event_enable(pin, true);
 }
+#endif
 
 /**@brief Function for handling advertising events.
  *
@@ -401,6 +481,19 @@ static void setup_wakeup_pin(nrf_drv_gpiote_pin_t pin) {
  *
  * @param[in] ble_adv_evt  Advertising event.
  */
+#if defined(S112)
+static void advertising_idle_handler(void) {
+    NRF_LOG_INFO("advertising timeout\n");
+    if (m_epd.config.wakeup_pin != 0xFF) {
+        if (m_epd.config.display_mode == MODE_PICTURE)
+            sleep_mode_enter();
+        else
+            setup_wakeup_pin(m_epd.config.wakeup_pin);
+    } else {
+        advertising_start();
+    }
+}
+#else
 static void on_adv_evt(ble_adv_evt_t ble_adv_evt) {
     switch (ble_adv_evt) {
         case BLE_ADV_EVT_FAST:
@@ -420,6 +513,7 @@ static void on_adv_evt(ble_adv_evt_t ble_adv_evt) {
             break;
     }
 }
+#endif
 
 /**@brief Function for the application's SoftDevice event handler.
  *
@@ -430,15 +524,38 @@ static void on_ble_evt(ble_evt_t* p_ble_evt) {
         case BLE_GAP_EVT_CONNECTED:
             NRF_LOG_INFO("CONNECTED\n");
             m_conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
+#if defined(S112)
+            m_advertising = false;
+            m_conn_params_retry = true;
+            request_conn_params();
+#endif
             break;
 
         case BLE_GAP_EVT_DISCONNECTED:
             NRF_LOG_INFO("DISCONNECTED\n");
             m_conn_handle = BLE_CONN_HANDLE_INVALID;
-#if !defined(S112)
+#if defined(S112)
+            m_conn_params_retry = false;
+            if (m_adv_on_disconnect) advertising_start();
+#else
             advertising_start();
 #endif
             break;
+#if defined(S112)
+        case BLE_GAP_EVT_ADV_SET_TERMINATED:
+            if (p_ble_evt->evt.gap_evt.params.adv_set_terminated.adv_handle == m_adv_handle) {
+                m_advertising = false;
+                advertising_idle_handler();
+            }
+            break;
+
+        case BLE_GATTS_EVT_WRITE:
+            if (m_conn_params_retry) {
+                m_conn_params_retry = false;
+                request_conn_params();
+            }
+            break;
+#endif
 #if defined(S112)
         case BLE_GAP_EVT_PHY_UPDATE_REQUEST: {
             NRF_LOG_DEBUG("PHY update request.");
@@ -605,25 +722,42 @@ static void ble_options_set(void) {
  */
 static void advertising_init(void) {
 #if defined(S112)
-    ble_advertising_init_t init;
+    uint8_t adv_len = 0;
+    uint8_t sr_len = 0;
 
-    memset(&init, 0, sizeof(init));
+    // 广播包: Flags + 完整设备名
+    m_adv_buf[adv_len++] = 2;
+    m_adv_buf[adv_len++] = BLE_GAP_AD_TYPE_FLAGS;
+    m_adv_buf[adv_len++] = BLE_GAP_ADV_FLAGS_LE_ONLY_LIMITED_DISC_MODE;
+    uint16_t name_len = sizeof(m_adv_buf) - adv_len - 2;
+    if (sd_ble_gap_device_name_get(&m_adv_buf[adv_len + 2], &name_len) == NRF_SUCCESS && name_len > 0) {
+        m_adv_buf[adv_len++] = (uint8_t)(name_len + 1);
+        m_adv_buf[adv_len++] = BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME;
+        adv_len = (uint8_t)(adv_len + name_len);
+    }
 
-    init.advdata.name_type = BLE_ADVDATA_FULL_NAME;
-    init.advdata.include_appearance = false;
-    init.advdata.flags = BLE_GAP_ADV_FLAGS_LE_ONLY_LIMITED_DISC_MODE;
+    // 扫描响应: 128 位 EPD 服务 UUID
+    ble_uuid_t uuid = m_adv_uuids[0];
+    uint8_t uuid_len = 16;
+    if (sd_ble_uuid_encode(&uuid, &uuid_len, &m_adv_sr_buf[2]) == NRF_SUCCESS) {
+        m_adv_sr_buf[0] = (uint8_t)(uuid_len + 1);
+        m_adv_sr_buf[1] = BLE_GAP_AD_TYPE_128BIT_SERVICE_UUID_COMPLETE;
+        sr_len = (uint8_t)(uuid_len + 2);
+    }
 
-    init.srdata.uuids_complete.uuid_cnt = sizeof(m_adv_uuids) / sizeof(m_adv_uuids[0]);
-    init.srdata.uuids_complete.p_uuids = m_adv_uuids;
+    m_adv_data.adv_data.p_data = m_adv_buf;
+    m_adv_data.adv_data.len = adv_len;
+    m_adv_data.scan_rsp_data.p_data = m_adv_sr_buf;
+    m_adv_data.scan_rsp_data.len = sr_len;
 
-    init.config.ble_adv_fast_enabled = true;
-    init.config.ble_adv_fast_interval = APP_ADV_INTERVAL;
-    init.config.ble_adv_fast_timeout = APP_ADV_TIMEOUT_IN_SECONDS * 100;
-    init.evt_handler = on_adv_evt;
-
-    APP_ERROR_CHECK(ble_advertising_init(&m_advertising, &init));
-
-    ble_advertising_conn_cfg_tag_set(&m_advertising, APP_BLE_CONN_CFG_TAG);
+    memset(&m_adv_params, 0, sizeof(m_adv_params));
+    m_adv_params.properties.type = BLE_GAP_ADV_TYPE_CONNECTABLE_SCANNABLE_UNDIRECTED;
+    m_adv_params.p_peer_addr = NULL;
+    m_adv_params.interval = APP_ADV_INTERVAL;
+    m_adv_params.duration = APP_ADV_TIMEOUT_IN_SECONDS * 100;
+    m_adv_params.filter_policy = BLE_GAP_ADV_FP_ANY;
+    m_adv_params.primary_phy = BLE_GAP_PHY_1MBPS;
+    m_adv_params.secondary_phy = BLE_GAP_PHY_1MBPS;
 #else
     ble_advdata_t advdata;
     ble_advdata_t scanrsp;
@@ -718,7 +852,9 @@ int main(void) {
 #endif
     services_init();
     advertising_init();
+#if !defined(S112)
     conn_params_init();
+#endif
 
     NRF_LOG_DEBUG("start..\n");
 
