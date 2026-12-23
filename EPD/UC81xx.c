@@ -9,7 +9,11 @@ static bool s_uc_partial_awake = false;
 static uint8_t s_uc_frame_mode = 0;  // 0=正常双写, 1=只写新帧, 2=只写旧帧
 
 static bool uc_partial_target(epd_model_t* epd) {
+#if defined(EPD_FW_SMALL)
+    return epd->id == UC8151_290_BW || epd->id == UC8151_290_BWR;
+#else
     return epd->id == UC8176_420_BW || epd->id == UC8176_420_BWR;
+#endif
 }
 
 bool UC81xx_SetPartialRefresh(bool enable) {
@@ -72,6 +76,15 @@ int8_t UC81xx_ReadTemp(epd_model_t* epd) {
 
 static void UC81xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     switch (epd->ic) {
+#if defined(EPD_FW_SMALL)
+        case DRV_IC_UC8151: {
+            uint16_t xe = (x + w - 1) | 0x0007;
+            uint16_t ye = y + h - 1;
+            x &= 0xFFF8;
+            EPD_Write(UC81xx_PTL,  // UC8151 7 字节窗口: HRST/HRED/VRST/VRED/PT_SCAN
+                      x & 0xFF, xe & 0xFF, y / 256, y % 256, ye / 256, ye % 256, 0x01);
+        } break;
+#else
         case DRV_IC_JD79668:
         case DRV_IC_JD79665:
             EPD_Write(0x83,  // partial window
@@ -85,6 +98,7 @@ static void UC81xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t 
             EPD_Write(UC81xx_PTL,  // partial window
                       x / 256, x % 256, xe / 256, xe % 256, y / 256, y % 256, ye / 256, ye % 256, 0x00);
         } break;
+#endif
     }
 }
 
@@ -162,6 +176,14 @@ void UC81xx_Init(epd_model_t* epd) {
 
 static void UC81xx_InitByIc(epd_model_t* epd) {
     switch (epd->ic) {
+#if defined(EPD_FW_SMALL)
+        case DRV_IC_UC8151:
+            EPD_Write(UC81xx_PSR, epd->color == COLOR_BWR ? 0x0F : 0x1F);
+            EPD_Write(UC81xx_CDI, epd->color == COLOR_BWR ? 0x77 : 0x97);
+            // UC8151 TRES 3 字节: 宽度(1 字节) + 高度(2 字节)
+            EPD_Write(UC81xx_TRES, epd->width & 0xFF, epd->height / 256, epd->height % 256);
+            break;
+#else
         case DRV_IC_UC8159:
             EPD_Write(UC81xx_PWR, 0x37, 0x00);
             EPD_Write(UC81xx_PSR, 0xCF, 0x08);
@@ -209,12 +231,14 @@ static void UC81xx_InitByIc(epd_model_t* epd) {
             EPD_Write(UC81xx_PSR, epd->color == COLOR_BWR ? 0x0F : 0x1F);
             EPD_Write(UC81xx_CDI, epd->color == COLOR_BWR ? 0x77 : 0x97);
             break;
+#endif
     }
 }
 
 void UC81xx_Clear(epd_model_t* epd, bool refresh) {
     uint32_t wb = (epd->width + 7) / 8;
     switch (epd->ic) {
+#if !defined(EPD_FW_SMALL)
         case DRV_IC_UC8159:
             EPD_WriteCmd(UC81xx_DTM1);
             for (uint32_t j = 0; j < epd->height; j++) {
@@ -235,6 +259,7 @@ void UC81xx_Clear(epd_model_t* epd, bool refresh) {
                 }
             }
             break;
+#endif
         default:
             EPD_FillRAM(UC81xx_DTM1, 0xFF, wb * epd->height);
             EPD_FillRAM(UC81xx_DTM2, 0xFF, wb * epd->height);
@@ -276,7 +301,7 @@ void UC8176_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
         return;
     }
 
-    if (epd->color == COLOR_BWR) {
+    if (epd->color == COLOR_BWR || epd->ic == DRV_IC_UC8151) {
         EPD_WriteCmd(UC81xx_DTM1);
         for (uint16_t i = 0; i < h; i++) {
             for (uint16_t j = 0; j < w / 8; j++) EPD_WriteByte(black ? black[j + i * wb] : 0xFF);
@@ -294,6 +319,7 @@ void UC8176_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
     EPD_WriteCmd(UC81xx_PTOUT);  // partial out
 }
 
+#if !defined(EPD_FW_SMALL)
 static void UC8159_SendPixel(uint8_t black_data, uint8_t color_data) {
     uint8_t data;
     for (uint8_t j = 0; j < 8; j++) {
@@ -359,9 +385,12 @@ void JD79668_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16
     }
 }
 
+#endif
+
 void UC81xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_t x, uint16_t y, uint16_t w,
                        uint16_t h) {
     switch (epd->ic) {
+#if !defined(EPD_FW_SMALL)
         case DRV_IC_UC8159:
             UC8159_WriteImage(epd, black, color, x, y, w, h);
             break;
@@ -369,6 +398,7 @@ void UC81xx_WriteImage(epd_model_t* epd, uint8_t* black, uint8_t* color, uint16_
         case DRV_IC_JD79665:
             JD79668_WriteImage(epd, black, color, x, y, w, h);
             break;
+#endif
         default:
             UC8176_WriteImage(epd, black, color, x, y, w, h);
             break;
@@ -424,6 +454,11 @@ static const epd_driver_t epd_drv_uc81xx = {
     .read_busy = UC81xx_ReadBusy,
 };
 
+#if defined(EPD_FW_SMALL)
+// UC8151 2.9 寸 128x296 三色 / 黑白
+const epd_model_t epd_uc8151_290_bwr = {UC8151_290_BWR, COLOR_BWR, &epd_drv_uc81xx, DRV_IC_UC8151, 128, 296};
+const epd_model_t epd_uc8151_290_bw = {UC8151_290_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_UC8151, 128, 296};
+#else
 // UC8176 400x300 Black/White
 const epd_model_t epd_uc8176_420_bw = {UC8176_420_BW, COLOR_BW, &epd_drv_uc81xx, DRV_IC_UC8176, 400, 300};
 // UC8176 400x300 Black/White/Red
@@ -450,3 +485,4 @@ const epd_model_t epd_jd79668_420_bwry = {JD79668_420_BWRY, COLOR_BWRY, &epd_drv
 const epd_model_t epd_jd79665_750_bwry = {JD79665_750_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79665, 800, 480};
 // JD79665 648x480 Black/White/Red/Yellow
 const epd_model_t epd_jd79665_583_bwry = {JD79665_583_BWRY, COLOR_BWRY, &epd_drv_uc81xx, DRV_IC_JD79665, 648, 480};
+#endif

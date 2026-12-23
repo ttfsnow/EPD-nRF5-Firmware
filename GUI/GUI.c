@@ -5,6 +5,7 @@
 
 #include "Lunar.h"
 #include "fonts.h"
+#include "strfmt.h"
 
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #define GFX_printf_styled(gfx, fg, bg, font, ...) \
@@ -12,8 +13,12 @@
     GFX_setFont(gfx, font);                       \
     GFX_printf(gfx, __VA_ARGS__);
 
-// height to use larger layout
+// height to use larger layout (小屏固件不含大屏布局)
+#if defined(EPD_FW_SMALL)
+#define large_layout(data) 0
+#else
 #define large_layout(data) ((data)->height >= 400)
+#endif
 // 横置小屏(如 2.13寸 250x122): 用紧凑排版
 #define compact_layout(data) ((data)->width >= 200 && (data)->height < 160)
 
@@ -119,18 +124,27 @@ static void DrawTimeSyncTip(Adafruit_GFX* gfx, gui_data_t* data) {
     GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
 
     int16_t fh = GFX_getFontHeight(gfx);
-    int16_t box_w = GFX_getUTF8Width(gfx, hint) + 20;
-    int16_t box_h = fh * 2 + 20;
+    int16_t ascent = GFX_getFontAscent(gfx);
+    int16_t title_w = GFX_getUTF8Width(gfx, title);
+    int16_t hint_w = GFX_getUTF8Width(gfx, hint);
+    int16_t text_w = title_w > hint_w ? title_w : hint_w;
+    int16_t pad_x = 6;
+    int16_t pad_y = 5;
+    int16_t gap = 4;
+    int16_t box_w = text_w + pad_x * 2;
+    int16_t box_h = fh * 2 + gap + pad_y * 2;
+    if (box_w > data->width) box_w = data->width;
+    if (box_h > data->height) box_h = data->height;
     int16_t box_x = (data->width - box_w) / 2;
-    int16_t box_y = data->height / 2 - box_h / 2;
+    int16_t box_y = (data->height - box_h) / 2;
 
     GFX_fillRect(gfx, box_x, box_y, box_w, box_h, GFX_WHITE);
     GFX_drawRoundRect(gfx, box_x, box_y, box_w, box_h, 5, GFX_BLACK);
     GFX_setTextColor(gfx, GFX_RED, GFX_WHITE);
-    GFX_setCursor(gfx, box_x + (box_w - GFX_getUTF8Width(gfx, title)) / 2, box_y + 5 + fh);
+    GFX_setCursor(gfx, box_x + (box_w - title_w) / 2, box_y + pad_y + ascent);
     GFX_printf(gfx, title);
     GFX_setTextColor(gfx, GFX_BLACK, GFX_WHITE);
-    GFX_setCursor(gfx, box_x + 10, box_y + box_h - GFX_getFontAscent(gfx));
+    GFX_setCursor(gfx, box_x + (box_w - hint_w) / 2, box_y + pad_y + fh + gap + ascent);
     GFX_printf(gfx, hint);
 }
 
@@ -231,7 +245,10 @@ static void DrawWeekHeader(Adafruit_GFX* gfx, int16_t x, int16_t y, gui_data_t* 
 }
 
 static void DrawMonthDays(Adafruit_GFX* gfx, int16_t x, int16_t y, tm_t* tm, struct Lunar_Date* Lunar,
-                          gui_data_t* data) {
+                          gui_data_t* data, bool legacy_style) {
+#if defined(EPD_FW_SMALL)
+    legacy_style = false;  // 旧版样式仅用于大屏固件的 4.2 寸日历模式
+#endif
     uint8_t firstDayWeek = get_first_day_week(tm->tm_year + YEAR0, tm->tm_mon + 1);
     int8_t adjustedFirstDay = (firstDayWeek - data->week_start + 7) % 7;
     uint8_t monthMaxDays = thisMonthMaxDays(tm->tm_year + YEAR0, tm->tm_mon + 1);
@@ -266,6 +283,58 @@ static void DrawMonthDays(Adafruit_GFX* gfx, int16_t x, int16_t y, tm_t* tm, str
         int16_t cell_y = y + (i + adjustedFirstDay) / 7 * bh;
         bool work = false;
         bool holiday = (year == HOLIDAY_YEAR) && GetHoliday(month, day, &work);
+
+        if (legacy_style) {
+            // 最早版本(6ddf851)的 4.2 寸日历排版: 圆形选中、元素围绕圆心、休/班标记在日期右侧
+            int16_t cr = 11;
+            if (monthDayRows > 5) cr -= 1;  // reduce circle height for 6 week rows
+            int16_t bx = x + (bw - 2 * cr) / 2 + displayWeek * bw;
+            int16_t by = y + (bh - 2 * cr) / 2 + (i + adjustedFirstDay) / 7 * bh + 3;
+
+            if (day == tm->tm_mday) {
+                GFX_fillCircle(gfx, bx + cr, by + cr - 3, 2 * cr, GFX_RED);
+                GFX_setTextColor(gfx, GFX_WHITE, GFX_RED);
+            } else {
+                GFX_setTextColor(gfx, weekend ? GFX_RED : GFX_BLACK, GFX_WHITE);
+            }
+
+            char buf[10] = {0};
+            snprintf(buf, sizeof(buf), "%d", day);
+            GFX_setFont(gfx, u8g2_font_helvB14_tn);
+            GFX_setCursor(gfx, bx + (2 * cr - GFX_getUTF8Width(gfx, buf)) / 2,
+                          by - (cr - GFX_getFontHeight(gfx)) - 1);
+            GFX_printf(gfx, "%s", buf);
+
+            GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
+            GFX_setFontMode(gfx, 1);  // transparent
+            if (GetFestival(year, month, day, actualWeek, Lunar, buf)) {
+                if (day != tm->tm_mday) GFX_setTextColor(gfx, GFX_RED, GFX_WHITE);
+            } else {
+                if (Lunar->Date == 1)
+                    snprintf(buf, sizeof(buf), "%s%s", Lunar_MonthLeapString[Lunar->IsLeap],
+                             Lunar_MonthString[Lunar->Month]);
+                else
+                    snprintf(buf, sizeof(buf), "%s", Lunar_DateString[Lunar->Date]);
+            }
+            GFX_setCursor(gfx, bx + (2 * cr - GFX_getUTF8Width(gfx, buf)) / 2 + 1,
+                          gfx->ty + GFX_getFontHeight(gfx) + 3);
+            GFX_printf(gfx, "%s", buf);
+
+            if (holiday) {
+                if (day == tm->tm_mday) {
+                    uint16_t rx = bx + 27;
+                    uint16_t ry = by - 2;
+                    GFX_fillCircle(gfx, rx, ry, 8, GFX_WHITE);
+                    GFX_drawCircle(gfx, rx, ry, 8, GFX_RED);
+                }
+                GFX_setFont(gfx, u8g2_font_wqy9_t_lunar);
+                GFX_setTextColor(gfx, work ? GFX_BLACK : GFX_RED, GFX_WHITE);
+                GFX_setCursor(gfx, bx + 22, by + 3);
+                GFX_printf(gfx, "%s", work ? "班" : "休");
+            }
+            continue;
+        }
+
         bool big_day = (large || data->width < 300) && !(holiday && !large);
         int16_t shift = holiday ? (bw < 34 ? 5 : 3) : 0;
         int16_t cx = cell_x + bw / 2 - shift;
@@ -338,7 +407,8 @@ static void DrawCalendarCompact(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* 
     uint8_t monthMaxDays = thisMonthMaxDays(tm->tm_year + YEAR0, tm->tm_mon + 1);
     uint8_t monthDayRows = 1 + (monthMaxDays - (7 - adjustedFirstDay) + 6) / 7;
 
-    int16_t side_w = 58;                       // 右侧信息栏宽度
+    // 2.9 寸(296 宽)右侧信息栏加宽到 68, 可完整容纳 5 字农历(如 闰六月十五, 64px); 2.13 保持 58
+    int16_t side_w = (data->width >= 290) ? 68 : 58;
     int16_t grid_w = data->width - side_w - 1; // 左侧日历区宽度
     int16_t bw = grid_w / 7;
     int16_t week_h = 14;
@@ -443,7 +513,9 @@ static void DrawCalendar(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lunar, 
     bool large = large_layout(data);
     DrawDateHeader(gfx, 10, large ? 38 : 28, tm, Lunar, data);
     DrawWeekHeader(gfx, 10, large ? 44 : 32, data);
-    DrawMonthDays(gfx, 10, large ? 84 : 64, tm, Lunar, data);
+    // 4.2 寸(400x300)普通日历模式沿用最早版本的圆形选中排版; 其他尺寸保持现行样式
+    bool legacy_style = !large && data->width == 400 && data->height == 300;
+    DrawMonthDays(gfx, 10, large ? 84 : 64, tm, Lunar, data, legacy_style);
 }
 
 // clang-format off
@@ -481,8 +553,8 @@ static void Draw7Number(Adafruit_GFX *gfx, int16_t n, uint16_t xLoc, uint16_t yL
 static void DrawTime(Adafruit_GFX* gfx, tm_t* tm, int16_t x, int16_t y, uint16_t cS, uint16_t nD) {
     Draw7Number(gfx, tm->tm_hour, x, y, cS, GFX_BLACK, GFX_WHITE, nD);
     x += (nD * (11 * cS + 2) - 2 * cS) + 2 * cS;
-    GFX_fillRect(gfx, x, y + 4.5 * cS + 1, 2 * cS, 2 * cS, GFX_BLACK);
-    GFX_fillRect(gfx, x, y + 13.5 * cS + 3, 2 * cS, 2 * cS, GFX_BLACK);
+    GFX_fillRect(gfx, x, y + (9 * cS) / 2 + 1, 2 * cS, 2 * cS, GFX_BLACK);
+    GFX_fillRect(gfx, x, y + (27 * cS) / 2 + 3, 2 * cS, 2 * cS, GFX_BLACK);
     x += 4 * cS;
     Draw7Number(gfx, tm->tm_min, x, y, cS, GFX_BLACK, GFX_WHITE, nD);
 }
@@ -502,10 +574,18 @@ static void DrawClockCompact(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lun
              Lunar_DayString[tm->tm_wday]);
     GFX_setCursor(gfx, 3, 13);
     GFX_printf(gfx, "%s", buf);
+    int16_t left_end = 3 + GFX_getUTF8Width(gfx, buf);
+
+    // 右侧电压+电池块的起始列(与 DrawBattery 布局一致), 农历在左右文字之间的空白内居中
+    char vbuf[8];
+    snprintf(vbuf, sizeof(vbuf), "%d.%dV", data->voltage / 1000, (data->voltage % 1000) / 100);
+    int16_t right_start = data->width - 3 - 18 - 2 - GFX_getUTF8Width(gfx, vbuf);
 
     snprintf(buf, sizeof(buf), "%s%s%s", Lunar_MonthLeapString[Lunar->IsLeap], Lunar_MonthString[Lunar->Month],
              Lunar_DateString[Lunar->Date]);
-    GFX_setCursor(gfx, 142 - GFX_getUTF8Width(gfx, buf) / 2, 13);
+    int16_t lunar_w = GFX_getUTF8Width(gfx, buf);
+    int16_t lunar_x = left_end + (right_start - left_end - lunar_w) / 2;
+    GFX_setCursor(gfx, lunar_x, 13);
     GFX_printf(gfx, "%s", buf);
 
     DrawBattery(gfx, data->width - 3, 3, 18, data->voltage);
@@ -633,6 +713,7 @@ static void DrawClock(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lunar, gui
     }
 }
 
+#if !defined(EPD_FW_SMALL)
 // 4.2 寸 (400x300) 日历 + 时钟合并模式:
 //   左侧加宽: 星期条 + 大号日期月历(农历/节日/调休/今日圆角高亮)
 //   右侧: 顶部硬件标识+电量(与星期条对齐) -> 日期 -> 星期+温度 -> 大号时间 -> 底部三行信息
@@ -715,11 +796,13 @@ static void DrawCalendarClock(Adafruit_GFX* gfx, tm_t* tm, struct Lunar_Date* Lu
     data->height = 321;
     GFX_setOffset(gfx, -7, -28);
     DrawWeekHeader(gfx, 10, 32, data);
-    DrawMonthDays(gfx, 10, 58, tm, Lunar, data);
+    DrawMonthDays(gfx, 10, 58, tm, Lunar, data, false);
     GFX_setOffset(gfx, data->margin_x, data->margin_y);
     data->width = old_w;
     data->height = old_h;
 }
+
+#endif
 
 // 按像素宽度裁剪输出(UTF-8 安全)
 static void DrawClippedText(Adafruit_GFX* gfx, int16_t x, int16_t y, int16_t maxw, const char* s) {
@@ -840,10 +923,12 @@ void DrawGUI(gui_data_t* data, buffer_callback callback, void* callback_data) {
                 DrawClock(&gfx, &tm, &Lunar, data);
                 break;
             case MODE_CALENDAR_CLOCK:
+#if !defined(EPD_FW_SMALL)
                 // 合并模式专为 4.2 寸 400x300 设计; 其他尺寸退回时钟界面兜底
                 if (data->width == 400 && data->height == 300)
                     DrawCalendarClock(&gfx, &tm, &Lunar, data);
                 else
+#endif
                     DrawClock(&gfx, &tm, &Lunar, data);
                 break;
             case MODE_TODO:

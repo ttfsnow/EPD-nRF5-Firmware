@@ -354,6 +354,26 @@ uint16_t EPD_ReadVoltage(void) {
 }
 
 // EPD models
+#if defined(EPD_FW_SMALL)
+extern epd_model_t epd_ssd1680_213_portrait;
+extern epd_model_t epd_ssd1680_213_landscape_cw;
+extern epd_model_t epd_ssd1680_213_landscape_ccw;
+extern epd_model_t epd_ssd16xx_360_bwr;
+extern epd_model_t epd_uc8151_290_bwr;
+extern epd_model_t epd_uc8151_290_bw;
+extern epd_model_t epd_ssd1675_290_bwr;
+extern epd_model_t epd_ssd1675_290_bw;
+extern epd_model_t epd_ssd1680_290_bwr;
+extern epd_model_t epd_ssd1680_290_bw;
+extern epd_model_t epd_ssd1608_290_bw;
+
+static epd_model_t* epd_models[] = {
+    &epd_ssd1680_213_landscape_ccw, &epd_ssd1680_213_landscape_cw, &epd_ssd1680_213_portrait,
+    &epd_ssd16xx_360_bwr,           &epd_ssd1675_290_bwr,          &epd_ssd1675_290_bw,
+    &epd_uc8151_290_bwr,            &epd_uc8151_290_bw,            &epd_ssd1680_290_bwr,
+    &epd_ssd1680_290_bw,            &epd_ssd1608_290_bw,
+};
+#else
 extern epd_model_t epd_uc8176_420_bw;
 extern epd_model_t epd_uc8176_420_bwr;
 extern epd_model_t epd_uc8159_583_bw;
@@ -369,20 +389,16 @@ extern epd_model_t epd_ssd1619_420_bw;
 extern epd_model_t epd_ssd1677_750_bwr;
 extern epd_model_t epd_ssd1677_750_bw;
 extern epd_model_t epd_jd79668_420_bwry;
-extern epd_model_t epd_ssd1680_213_portrait;
-extern epd_model_t epd_ssd1680_213_landscape_cw;
-extern epd_model_t epd_ssd1680_213_landscape_ccw;
 extern epd_model_t epd_jd79665_750_bwry;
 extern epd_model_t epd_jd79665_583_bwry;
-extern epd_model_t epd_ssd16xx_360_bwr;
 
 static epd_model_t* epd_models[] = {
     &epd_uc8176_420_bw,    &epd_uc8176_420_bwr,   &epd_uc8159_583_bw,   &epd_uc8159_583_bwr, &epd_uc8159_750_bw,
     &epd_uc8159_750_bwr,   &epd_uc8179_583_bw,    &epd_uc8179_583_bwr,  &epd_uc8179_750_bw,  &epd_uc8179_750_bwr,
     &epd_ssd1619_420_bwr,  &epd_ssd1619_420_bw,   &epd_ssd1677_750_bwr, &epd_ssd1677_750_bw, &epd_jd79668_420_bwry,
-    &epd_jd79665_750_bwry, &epd_jd79665_583_bwry, &epd_ssd1680_213_portrait,
-    &epd_ssd1680_213_landscape_cw,  &epd_ssd1680_213_landscape_ccw,  &epd_ssd16xx_360_bwr,
+    &epd_jd79665_750_bwry, &epd_jd79665_583_bwry,
 };
+#endif
 
 epd_model_t* epd_init(epd_model_id_t id) {
     epd_model_t* epd = NULL;
@@ -397,11 +413,20 @@ epd_model_t* epd_init(epd_model_id_t id) {
 }
 
 static bool epd_is_ssd_partial_model(epd_model_id_t id) {
-    return id == SSD1680_213_LANDSCAPE_CCW || id == SSD1619_420_BW || id == SSD1619_420_BWR;
+#if defined(EPD_FW_SMALL)
+    return id == SSD1680_213_LANDSCAPE_CCW || id == SSD1675_290_BWR || id == SSD1675_290_BW ||
+           id == SSD1680_290_BWR || id == SSD1680_290_BW || id == SSD1608_290_BW;
+#else
+    return id == SSD1619_420_BW || id == SSD1619_420_BWR;
+#endif
 }
 
 static bool epd_is_uc81_partial_model(epd_model_id_t id) {
+#if defined(EPD_FW_SMALL)
+    return id == UC8151_290_BWR || id == UC8151_290_BW;
+#else
     return id == UC8176_420_BW || id == UC8176_420_BWR;
+#endif
 }
 
 bool EPD_SetPartialRefresh(epd_model_id_t id, bool enable) {

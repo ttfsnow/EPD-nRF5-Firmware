@@ -39,6 +39,8 @@ POSSIBILITY OF SUCH DAMAGE.
 #include <stdlib.h>
 #include <string.h>
 
+#include "strfmt.h"
+
 #ifndef ABS
 #define ABS(x) ((x) > 0 ? (x) : -(x))
 #endif

@@ -32,6 +32,7 @@ const EpdCmd = {
 
 // 画布尺寸与「设备 → 屏幕型号」中的 data-size 一一对应，仅保留固件实际支持的型号尺寸
 const canvasSizes = [
+  { name: '2.9_296_128', width: 296, height: 128 },
   { name: '2.13_250_122', width: 250, height: 122 },
   { name: '2.13_128_250', width: 128, height: 250 },
   { name: 'small_240_360', width: 240, height: 360 },
@@ -277,9 +278,9 @@ function rotatePlane90(data, width, height, counterClockwise, colOffset = 0) {
 async function sendProcessed(processedData, ditherMode, driverValue) {
   await write(EpdCmd.INIT);
 
-  // 面板横装方案(17/18): 画布是横屏, 送屏前转 90° 成面板 128x250 的数据
-  const rotDriver = ['17', '18'].includes(driverValue);
-  const rotCCW = driverValue === '18';  // 0x18 = 逆时针(GFX_ROTATE_270)
+  // 面板横装方案(2.13 的 17/18 与 2.9 寸 0x40-0x46): 画布是横屏, 送屏前转 90° 成面板竖屏数据
+  const rotDriver = ['17', '18', '40', '41', '42', '43', '44', '45', '46'].includes(driverValue);
+  const rotCCW = driverValue !== '17';  // 0x18 与 2.9 寸均为逆时针(GFX_ROTATE_270)
   // 0x18: 固件已把 RAM 窗口起点 +8(可见列 8..129), 数据按位密排即可满幅, 与东山固件一致
   const rotInset = 0;
 
@@ -548,7 +549,7 @@ async function preConnect() {
     resetVariables();
     try {
       bleDevice = await navigator.bluetooth.requestDevice({
-        optionalServices: ['62750001-d828-918d-fb46-b6c11c675aec'],
+        optionalServices: ['62750001-d828-918d-fb46-b6c11c675aec', '0000fe59-0000-1000-8000-00805f9b34fb'],
         acceptAllDevices: true
       });
     } catch (e) {

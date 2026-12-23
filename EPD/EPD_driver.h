@@ -124,8 +124,12 @@ typedef enum {
     DRV_IC_UC8159 = 0x10,
     DRV_IC_UC8176 = 0x11,
     DRV_IC_UC8179 = 0x12,
+    DRV_IC_UC8151 = 0x13,
     DRV_IC_SSD1619 = 0x20,
     DRV_IC_SSD1677 = 0x21,
+    DRV_IC_SSD1680 = 0x22,
+    DRV_IC_SSD1675 = 0x23,
+    DRV_IC_SSD1608 = 0x24,
     DRV_IC_JD79668 = 0x30,
     DRV_IC_JD79665 = 0x31,
 } epd_drv_ic_t;
@@ -155,8 +159,14 @@ typedef enum {
     SSD1680_213_LANDSCAPE_CCW = 0x18,  // 横屏: 逆时针 90°
     // SSD16xx 通用时序 (与 0x16 同族, 1bpp 双 RAM)
     SSD16XX_360_BWR = 0x57,    // 240x360 三色
-    // 注: 其余小屏型号 (JD79668_213/JD79653/SSD1680A/B/C 系列, 0x12-0x15 与 0x32-0x57 段)
-    // 已为节省 Flash 空间移除, 固件仅支持 SSD1680 2.13 寸与大屏型号。
+    // 2.9 寸 128x296 (与商用小屏固件编号一致, 横屏 270° 紧凑排版, 均支持时钟局刷)
+    SSD1675_290_BWR = 0x40,    // SSD1675 2.9 三色
+    SSD1675_290_BW = 0x41,     // SSD1675 2.9 黑白
+    UC8151_290_BWR = 0x42,     // UC8151 2.9 三色
+    UC8151_290_BW = 0x43,      // UC8151 2.9 黑白
+    SSD1680_290_BWR = 0x44,    // SSD1680 2.9 三色
+    SSD1680_290_BW = 0x45,     // SSD1680 2.9 黑白
+    SSD1608_290_BW = 0x46,     // SSD1608 2.9 黑白 (单 RAM)
 } epd_model_id_t;
 
 struct epd_driver;
