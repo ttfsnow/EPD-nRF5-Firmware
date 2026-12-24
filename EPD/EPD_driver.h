@@ -216,6 +216,9 @@ void EPD_GPIO_Load(epd_config_t* cfg);
 void EPD_GPIO_Init(void);
 void EPD_GPIO_Uninit(void);
 void EPD_GPIO_UninitEx(bool keep_panel_power);
+#if defined(EPD_FW_SMALL)
+void EPD_GPIO_ResetPanel(void);
+#endif
 void EPD_SPI_Suspend(void);
 void EPD_SPI_Resume(void);
 

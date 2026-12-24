@@ -388,8 +388,12 @@ static void epd_service_on_write(ble_epd_t* p_epd, uint8_t* p_data, uint16_t len
             break;
 
         case EPD_CMD_REFRESH:
-            epd_update_display_mode(p_epd, MODE_PICTURE);
+            // 必须先刷新再切模式: epd_update_display_mode 离开时钟类模式时会调用
+            // epd_prepare_non_clock -> EPD_ReleasePartial 让面板进入深睡, 若放在 refresh
+            // 之前, 面板处于休眠状态收不到刷新波形, 表现为从时钟/日历时钟模式切回图片时
+            // 首次发送"提示发送完成但屏幕不刷新"。
             if (p_epd->epd) p_epd->epd->drv->refresh(p_epd->epd);
+            epd_update_display_mode(p_epd, MODE_PICTURE);
             break;
 
         case EPD_CMD_SLEEP:

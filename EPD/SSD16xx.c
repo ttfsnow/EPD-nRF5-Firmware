@@ -142,12 +142,16 @@ int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
     // 否则会打断局刷会话; 直接沿用上次全刷读到的温度值。
     if (is_420_ssd1619(epd) && s_partial_requested) return s_last_temp;
 #endif
-    // 参考固件每次刷新前都执行温度测量(0x1dd10): 0x22 B1 + LUT + 0x20,
-    // 固定延时 500ms 后 0x1B 读值。温度寄存器不过期, 局刷波形电压/帧数
-    // 才准确; 跳过会导致粒子驱动不完全, 多次局刷后红色析出泛红。
+    // 参考固件每次刷新前都执行温度测量(0x1dd10): helper(0xB1) 的 bit4=1, 只写
+    // 0x22 0xB1 + 0x20(使能时钟 + 加载温度 + 从 OTP 加载 LUT Mode1 + 关时钟),
+    // 不写 0x32; 固定延时 500ms 后 0x1B 读值。温度寄存器不过期, 局刷波形
+    // 电压/帧数才准确; 跳过会导致粒子驱动不完全, 多次局刷后红色析出泛红。
     EPD_Write(SSD16xx_DISP_CTRL2, 0xB1);
+#if !defined(EPD_FW_SMALL)
+    // 大屏固件保持原流程不变(仅 2.13 小屏按参考固件去掉这里的 0x32)
     EPD_WriteCmd(SSD16xx_WRITE_LUT);
     EPD_WriteData((uint8_t*)ssd1680_partial_lut, sizeof(ssd1680_partial_lut));
+#endif
     EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
     delay(500);  // 参考固件用固定延时, 非 WaitBusy
     EPD_WriteCmd(SSD16xx_TSENSOR_READ);
@@ -157,8 +161,11 @@ int8_t SSD16xx_ReadTemp(epd_model_t* epd) {
 
 static void SSD16xx_SetWindow(epd_model_t* epd, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
     // 2.13寸横屏逆时针(0x18): 可见 122 列位于 RAM X 8..129, 窗口起点 +8
-    // (与东山固件 write_ram 的 SetWindow(epd, 8, 0, w, h) 一致), 数据按位密排即可满幅显示
-    if (epd->id == SSD1680_213_LANDSCAPE_CCW || epd->ic == DRV_IC_SSD1675) x += 8;
+    // (与东山固件 write_ram 的 SetWindow(epd, 8, 0, w, h) 一致), 数据按位密排即可满幅显示。
+    // 2.9 寸 SSD1675/SSD1680 面板同理: 可见 128 列位于 RAM X 8..135, 窗口必须 +8,
+    // 否则整体上移 8 行、顶部被裁掉(日历星期条被切), 底部空出 8 行。
+    // SSD1608(128x296 RAM 无多余列) 与 UC8151 不加偏移。
+    if (epd->id == SSD1680_213_LANDSCAPE_CCW || epd->ic == DRV_IC_SSD1675 || epd->ic == DRV_IC_SSD1680) x += 8;
     // 参考固件每次设窗前发 0x11(DATA_STOP, 参数 0x03) 结束上一段 RAM 传输
     EPD_Write(SSD16xx_DATA_STOP, 0x03);
     switch (epd->ic) {
@@ -204,15 +211,29 @@ static uint16_t SSD16xx_DetectLutLen(void) {
     return 0;
 }
 
+// 按探测到的 LUT 深度选择 2.9 寸局刷 LUT (仅返回 LUT 本身, 不含表尾的配套配置字节)
+static void SSD16xx_GetPartialLut(epd_model_t* epd, const uint8_t** lut, uint8_t* len) {
+    if (epd->ic == DRV_IC_SSD1680) {
+        bool alt = s_ssd_lut_len == 0x64;
+        *lut = alt ? ssd1680_290_lut100 : ssd1680_290_lut70;
+        *len = alt ? 100 : 70;
+    } else if (s_ssd_lut_len == 0xE3) {
+        *lut = ssd1675_290_lut227;
+        *len = 227;
+    } else {
+        *lut = ssd1675_290_lut120;
+        *len = (uint8_t)sizeof(ssd1675_290_lut120);
+    }
+}
+
 // 2.9 寸 SSD 局刷 LUT 写入 + 配套电压/时序配置 (参考固件 0x1ca78 逻辑)
 static void SSD16xx_ApplyPartialLut(epd_model_t* epd) {
     EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
     const uint8_t* lut;
     uint8_t len;
+    SSD16xx_GetPartialLut(epd, &lut, &len);
     if (epd->ic == DRV_IC_SSD1680) {
         bool alt = s_ssd_lut_len == 0x64;
-        lut = alt ? ssd1680_290_lut100 : ssd1680_290_lut70;
-        len = alt ? 100 : 70;
         EPD_WriteCmd(SSD16xx_WRITE_LUT);
         EPD_WriteData((uint8_t*)lut, len);
         EPD_Write(SSD16xx_GDV_CTRL, lut[len]);
@@ -227,8 +248,6 @@ static void SSD16xx_ApplyPartialLut(epd_model_t* epd) {
             EPD_Write(SSD16xx_GATE_LINE_WIDTH, lut[len + 5]);
         }
     } else if (s_ssd_lut_len == 0xE3) {
-        lut = ssd1675_290_lut227;
-        len = 227;
         EPD_WriteCmd(SSD16xx_WRITE_LUT);
         EPD_WriteData((uint8_t*)lut, len);
         EPD_Write(0x3F, lut[len]);
@@ -237,10 +256,36 @@ static void SSD16xx_ApplyPartialLut(epd_model_t* epd) {
         EPD_Write(SSD16xx_VCOM_VOLTAGE, lut[len + 5]);
     } else {
         EPD_WriteCmd(SSD16xx_WRITE_LUT);
-        EPD_WriteData((uint8_t*)ssd1675_290_lut120, sizeof(ssd1675_290_lut120));
+        EPD_WriteData((uint8_t*)lut, len);
     }
     if (epd->color == COLOR_BW) {
         EPD_Write(0x37, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00);
+    }
+}
+
+// 2.9 寸 SSD1680 / SSD1675 / SSD1608 寄存器配置;
+// 全刷初始化与刷新后硬件复位(POR)的局刷初始化都要重发
+static void SSD16xx_290_Config(epd_model_t* epd) {
+    EPD_Write(SSD16xx_GDO_CTR, (epd->height - 1) & 0xFF, (epd->height - 1) >> 8, 0x00);
+    if (epd->ic == DRV_IC_SSD1608) {
+        // 单 RAM 经典 2.9 黑白: 不做软复位, 30 字节 LUT 在 refresh 时写入
+        EPD_Write(SSD16xx_SOFTSTART, 0xD7, 0xD6, 0x9D);
+        EPD_Write(SSD16xx_VCOM_VOLTAGE, 0xA8);
+        EPD_Write(SSD16xx_DUMMY_LINE, 0x1A);
+        EPD_Write(SSD16xx_GATE_LINE_WIDTH, 0x08);
+        EPD_Write(SSD16xx_BORDER_CTRL, 0x03);
+    } else {
+        if (epd->ic == DRV_IC_SSD1680) {
+            EPD_Write(SSD16xx_ANALOG_BLOCK_CTRL, 0x54);
+            EPD_Write(SSD16xx_DIGITAL_BLOCK_CTRL, 0x3B);
+            EPD_Write(SSD16xx_VCOM_CTRL, 0x04, 0x63);
+            EPD_Write(SSD16xx_SOFTSTART, 0x8B, 0x9C, 0x96, 0x0F);
+            EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
+        } else {
+            EPD_Write(SSD16xx_BORDER_CTRL, 0x05);
+        }
+        EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+        EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
     }
 }
 #endif
@@ -251,6 +296,9 @@ void SSD16xx_Init(epd_model_t* epd) {
     if (s_partial_target && s_partial_awake && s_partial_requested) {
 #if defined(EPD_FW_SMALL)
         if (is_ssd_290(epd)) {
+            // 上一分钟刷新后已把 RST 拉低释放, 面板回到 POR; SSD1680/SSD1675 需重发
+            // 寄存器配置 (SSD1608 走 0xC4 不关模拟/时钟, 未做刷新后复位, 保持只设窗)
+            if (epd->ic != DRV_IC_SSD1608) SSD16xx_290_Config(epd);
             SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
             return;
         }
@@ -282,27 +330,7 @@ void SSD16xx_Init(epd_model_t* epd) {
             // 读取 LUT 寄存器深度, 用于选择对应的局刷波形表
             s_ssd_lut_len = SSD16xx_DetectLutLen();
         }
-        EPD_Write(SSD16xx_GDO_CTR, (epd->height - 1) & 0xFF, (epd->height - 1) >> 8, 0x00);
-        if (epd->ic == DRV_IC_SSD1608) {
-            // 单 RAM 经典 2.9 黑白: 不做软复位, 30 字节 LUT 在 refresh 时写入
-            EPD_Write(SSD16xx_SOFTSTART, 0xD7, 0xD6, 0x9D);
-            EPD_Write(SSD16xx_VCOM_VOLTAGE, 0xA8);
-            EPD_Write(SSD16xx_DUMMY_LINE, 0x1A);
-            EPD_Write(SSD16xx_GATE_LINE_WIDTH, 0x08);
-            EPD_Write(SSD16xx_BORDER_CTRL, 0x03);
-        } else {
-            if (epd->ic == DRV_IC_SSD1680) {
-                EPD_Write(SSD16xx_ANALOG_BLOCK_CTRL, 0x54);
-                EPD_Write(SSD16xx_DIGITAL_BLOCK_CTRL, 0x3B);
-                EPD_Write(SSD16xx_VCOM_CTRL, 0x04, 0x63);
-                EPD_Write(SSD16xx_SOFTSTART, 0x8B, 0x9C, 0x96, 0x0F);
-                EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
-            } else {
-                EPD_Write(SSD16xx_BORDER_CTRL, 0x05);
-            }
-            EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
-            EPD_Write(SSD16xx_DISP_CTRL1, epd->color == COLOR_BWR ? 0x80 : 0x40, 0x00);
-        }
+        SSD16xx_290_Config(epd);
         SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
         return;
     }
@@ -344,6 +372,19 @@ static void SSD16xx_Refresh(epd_model_t* epd) {
         }
         SSD16xx_WaitBusy(30000);
         SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+        // 与 2.13 及参考固件 0x1dd8c + 0x1c590 一致: 刷新后补发 0x22 0x83(使能时钟 +
+        // Disable Analog + Disable clock) + 本型号局刷 LUT + 0x20 关掉模拟/时钟,
+        // 再把 RST 拉低释放做硬件复位, 让面板回到 POR 空闲态; 否则面板停在
+        // 关电状态, 下一分钟局刷的寄存器写入不生效, 画面会一次比一次浅。
+        // 2.9 的 LUT 长度/内容按 SSD1680/SSD1675 与探测结果选择, 不能写死 159 字节。
+        const uint8_t* lut;
+        uint8_t len;
+        SSD16xx_GetPartialLut(epd, &lut, &len);
+        EPD_Write(SSD16xx_DISP_CTRL2, 0x83);
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)lut, len);
+        EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
+        EPD_GPIO_ResetPanel();
         s_partial_requested = false;
         s_partial_awake = true;
         EPD_DEBUG("refresh end");
@@ -383,6 +424,17 @@ static void SSD16xx_Refresh(epd_model_t* epd) {
             SSD16xx_WaitBusy(30000);
         }
         SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
+#if defined(EPD_FW_SMALL)
+        // 与参考固件 0x1dd8c + 0x1c590 一致: 刷新后补发 0x22 0x83(使能时钟 +
+        // Disable Analog + Disable clock) + 0x32 局刷 LUT + 0x20 关掉模拟/时钟,
+        // 再把 RST 拉低释放做硬件复位, 让面板回到 POR 空闲态; 否则面板停在
+        // 关电状态, 下一分钟局刷的寄存器写入不生效, 画面会一次比一次浅。
+        EPD_Write(SSD16xx_DISP_CTRL2, 0x83);
+        EPD_WriteCmd(SSD16xx_WRITE_LUT);
+        EPD_WriteData((uint8_t*)ssd1680_partial_lut, sizeof(ssd1680_partial_lut));
+        EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
+        EPD_GPIO_ResetPanel();
+#endif
         s_partial_requested = false;
         s_partial_awake = true;  // 不发 0x10 深睡、不拉低 RST/EN, 下一分钟免复位
         EPD_DEBUG("refresh end");
