@@ -92,7 +92,28 @@ void EPD_GPIO_Load(epd_config_t* cfg) {
 }
 
 void EPD_GPIO_Init(void) {
-    if (m_driver_refs++ > 0) return;
+    if (m_driver_refs++ > 0) {
+#if defined(EPD_FW_SMALL)
+        // 重复 Init(如蓝牙连接期间每次刷新)不会重配 SPI, 但必须确保 RST/EN 为高、
+        // LED 跟随连接状态: 否则刷新收尾把 RST 释放为默认态后, 面板可能停在复位态,
+        // 下一次刷新 BUSY 卡死(闪灯但不刷屏), 重连后 LED 也不会常亮。
+        // 仅小屏固件需要, 大屏固件保持原直接返回逻辑不变。
+        if (EPD_EN_PIN != 0xFF) {
+            pinMode(EPD_EN_PIN, OUTPUT);
+            digitalWrite(EPD_EN_PIN, HIGH);
+        }
+        pinMode(EPD_RST_PIN, OUTPUT);
+        digitalWrite(EPD_RST_PIN, HIGH);
+        if (EPD_LED_PIN != 0xFF) {
+            pinMode(EPD_LED_PIN, OUTPUT);
+            if (m_led_enabled)
+                EPD_LED_ON();
+            else
+                EPD_LED_OFF();
+        }
+#endif
+        return;
+    }
 
     pinMode(EPD_DC_PIN, OUTPUT);
     pinMode(EPD_RST_PIN, OUTPUT);
@@ -180,12 +201,16 @@ void EPD_GPIO_UninitEx(bool keep_panel_power) {
 }
 
 #if defined(EPD_FW_SMALL)
-// 与东山参考固件 0x1c590 的收尾一致: 刷新结束后把 RST 拉低再释放(引脚默认态),
-// 让面板 IC 回到 POR 空闲态; 下次 EPD_GPIO_Init 会把 RST 重新拉高。
-// 注意: 不触碰 EN 引脚, 保持面板供电。仅小屏固件(2.13 局刷)使用。
+// 刷新结束后做一次硬件复位脉冲并保持 RST 高电平(POR 空闲态), 让面板 IC 寄存器复位。
+// 不能把 RST 留在 DEFAULT/浮空: 蓝牙连接期间 EPD_GPIO_Init 引用计数>0 会提前返回,
+// 若 RST 停在低电平, 面板会一直处于复位态, 下一次刷新 BUSY 卡死(闪灯但不刷屏)。
+// 注意: 不触碰 EN 引脚, 保持面板供电。仅小屏固件(2.13/2.9 局刷)使用。
 void EPD_GPIO_ResetPanel(void) {
+    pinMode(EPD_RST_PIN, OUTPUT);
     digitalWrite(EPD_RST_PIN, LOW);
-    pinMode(EPD_RST_PIN, DEFAULT);
+    delay(10);
+    digitalWrite(EPD_RST_PIN, HIGH);
+    delay(10);
 }
 #endif
 
