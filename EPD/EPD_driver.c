@@ -179,6 +179,16 @@ void EPD_GPIO_UninitEx(bool keep_panel_power) {
     pinMode(EPD_BS_PIN, DEFAULT);
 }
 
+#if defined(EPD_FW_SMALL)
+// 与东山参考固件 0x1c590 的收尾一致: 刷新结束后把 RST 拉低再释放(引脚默认态),
+// 让面板 IC 回到 POR 空闲态; 下次 EPD_GPIO_Init 会把 RST 重新拉高。
+// 注意: 不触碰 EN 引脚, 保持面板供电。仅小屏固件(2.13 局刷)使用。
+void EPD_GPIO_ResetPanel(void) {
+    digitalWrite(EPD_RST_PIN, LOW);
+    pinMode(EPD_RST_PIN, DEFAULT);
+}
+#endif
+
 // SPI
 void EPD_SPI_Write(uint8_t* value, uint8_t len) {
     nrf_gpio_pin_dir_t dir = nrf_gpio_pin_dir_get(EPD_MOSI_PIN);
