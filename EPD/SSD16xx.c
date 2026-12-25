@@ -15,6 +15,9 @@ static bool s_partial_target = false;    // 当前型号支持局刷
 static bool s_partial_requested = false; // 本次 refresh 走局刷
 static bool s_partial_awake = false;     // 上次刷新后面板保持供电, 双 RAM 内容仍可信
 static uint8_t s_frame_mode = 0;         // 0=正常双写, 1=只写新帧0x24, 2=只写旧帧0x26
+#if !defined(EPD_FW_SMALL)
+static bool s_partial_live = false;      // 4.2 SSD1619 局刷会话保持模拟/时钟开启, 首次初始化已完成
+#endif
 #if defined(EPD_FW_SMALL)
 static uint16_t s_ssd_lut_len = 0; // 2.9 寸 SSD 实测 LUT 寄存器长度 (70/100/120/227)
 
@@ -310,14 +313,15 @@ void SSD16xx_Init(epd_model_t* epd) {
         EPD_Write(SSD16xx_BORDER_CTRL, 0x60);
         EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
 #else
-        // 4.2 SSD1619 局刷: 上一分钟刷新后已做硬件复位回到 POR, 先 SW Reset
-        // 让寄存器恢复默认并由 IC 从 OTP 重新加载 VCOM, 再重发基础配置
-        // (边框/温度传感器; 数据入口模式由 SetWindow 的 0x11 命令设置);
-        // 局刷波形/驱动电压/VCOM 由下一次 refresh 写入。
-        EPD_WriteCmd(SSD16xx_SW_RESET);
-        SSD16xx_WaitBusy(200);
-        EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
-        EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+        // 4.2 SSD1619 仿 UC8176: 仅在首次进入局刷会话(POR 后)做一次 SW Reset 和基础配置;
+        // 之后会话内不再软/硬件复位, 保持模拟与时钟开启, 只重设窗口(波形/电压由 refresh 重发)。
+        if (!s_partial_live) {
+            EPD_WriteCmd(SSD16xx_SW_RESET);
+            SSD16xx_WaitBusy(200);
+            EPD_Write(SSD16xx_BORDER_CTRL, 0x01);
+            EPD_Write(SSD16xx_TSENSOR_CTRL, 0x80);
+            s_partial_live = true;
+        }
 #endif
         SSD16xx_SetWindow(epd, 0, 0, epd->width, epd->height);
         return;
@@ -325,6 +329,9 @@ void SSD16xx_Init(epd_model_t* epd) {
     s_partial_requested = false;
     s_partial_awake = false;
     s_frame_mode = 0;
+#if !defined(EPD_FW_SMALL)
+    s_partial_live = false;
+#endif
 
     EPD_Reset(true, 10);
 #if defined(EPD_FW_SMALL)
@@ -410,20 +417,20 @@ static void SSD16xx_Refresh(epd_model_t* epd) {
             EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
             SSD16xx_WaitBusy(30000);
 #else
-            // 4.2 SSD1619 局刷: 0x21 00 00 + 70 字节局刷 LUT 与配套电压/时序 + 0x22 C7 + 0x20
+            // 4.2 SSD1619 仿 UC8176: 写局刷 LUT/电压后保持模拟与时钟开启, 先 Enable clock+analog
+            // 再仅执行 Display Mode 1; 不再用 0xC7 关掉模拟/时钟, 避免每轮关电导致静态区域变浅。
             EPD_Write(SSD16xx_DISP_CTRL1, 0x00, 0x00);
             EPD_WriteCmd(SSD16xx_WRITE_LUT);
             EPD_WriteData((uint8_t*)ssd1619_partial_lut, sizeof(ssd1619_partial_lut));
             EPD_Write(SSD16xx_GDV_CTRL, ssd1619_partial_cfg[0]);
             EPD_Write(SSD16xx_SDV_CTRL, ssd1619_partial_cfg[1], ssd1619_partial_cfg[2],
                       ssd1619_partial_cfg[3]);
-            // VCOM 0x26 与上面的 70 字节局刷 LUT 是参考固件配套参数, 不能省略:
-            // OTP VCOM 是全刷波形用的, 与局刷 LUT 不配套, 会使脉冲幅度/静态像素偏置
-            // 偏离参考波形并导致多轮局刷后越来越淡。
             EPD_Write(SSD16xx_VCOM_VOLTAGE, 0x26);
             EPD_Write(SSD16xx_DUMMY_LINE, ssd1619_partial_cfg[4]);
             EPD_Write(SSD16xx_GATE_LINE_WIDTH, ssd1619_partial_cfg[5]);
-            SSD16xx_Update(0xC7);
+            SSD16xx_Update(0xC0);
+            SSD16xx_WaitBusy(2000);
+            SSD16xx_Update(0x04);
             SSD16xx_WaitBusy(30000);
 #endif
         } else {
@@ -444,15 +451,15 @@ static void SSD16xx_Refresh(epd_model_t* epd) {
         EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
         EPD_GPIO_ResetPanel();
 #else
-        // 4.2 SSD1619 局刷收尾: 与小屏同理, 补发 0x22 0x83 + 本型号局刷 LUT +
-        // 0x20 关掉模拟/时钟, 再用 RST 硬件复位回 POR 空闲态; 否则面板停在
-        // 关电状态, 下一分钟局刷时 LUT/电压寄存器写入不生效, 静态区域会随
-        // 局刷次数增加而越来越淡。
-        EPD_Write(SSD16xx_DISP_CTRL2, 0x83);
-        EPD_WriteCmd(SSD16xx_WRITE_LUT);
-        EPD_WriteData((uint8_t*)ssd1619_partial_lut, sizeof(ssd1619_partial_lut));
-        EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
-        EPD_GPIO_ResetPanel();
+        if (!s_partial_requested) {
+            // 全刷收尾仍回 POR 空闲态; 局刷保持模拟/时钟开启, 不做 0x83 关电和 RST 复位
+            EPD_Write(SSD16xx_DISP_CTRL2, 0x83);
+            EPD_WriteCmd(SSD16xx_WRITE_LUT);
+            EPD_WriteData((uint8_t*)ssd1619_partial_lut, sizeof(ssd1619_partial_lut));
+            EPD_WriteCmd(SSD16xx_MASTER_ACTIVATE);
+            EPD_GPIO_ResetPanel();
+            s_partial_live = false;
+        }
 #endif
         s_partial_requested = false;
         s_partial_awake = true;  // 局刷会话保持: 不拉低 EN, 下一分钟免重新全刷
@@ -569,6 +576,9 @@ void SSD16xx_ReleasePartial(epd_model_t* epd) {
     s_partial_requested = false;
     s_partial_awake = false;
     s_frame_mode = 0;
+#if !defined(EPD_FW_SMALL)
+    s_partial_live = false;
+#endif
     EPD_Write(SSD16xx_SLEEP_MODE, 0x01);
     delay(100);
 }
@@ -579,12 +589,18 @@ void SSD16xx_InvalidatePartial(epd_model_t* epd) {
     s_partial_requested = false;
     s_partial_awake = false;
     s_frame_mode = 0;
+#if !defined(EPD_FW_SMALL)
+    s_partial_live = false;
+#endif
 }
 
 void SSD16xx_Sleep(epd_model_t* epd) {
     s_partial_awake = false;
     s_partial_requested = false;
     s_frame_mode = 0;
+#if !defined(EPD_FW_SMALL)
+    s_partial_live = false;
+#endif
     EPD_Write(SSD16xx_SLEEP_MODE, 0x01);
     delay(100);
 }

@@ -34,8 +34,8 @@ void UC81xx_InvalidatePartial(epd_model_t* epd) {
 
 // UC8176 局刷 LUT (取自同主控 4.2 寸参考固件的 UC8176 局刷参数):
 // 每组 6 字节 [level, F0, F1, F2, F3, RP], 7 组共 42 字节; 仅第 0 组有效其余补 0。
-// LUTC 额外 2 字节 ST_XON/ST_CHV, 共 44 字节。
-// 0x00=GND/VCM_DC(不驱动), 0x10=VDH(正脉冲), 0x20=VDL(负脉冲), 脉冲 32 帧。
+// LUTC 额外 2 字节 ST_XON/ST_CHV, 44 字节。
+// 0x00=GND/VCM_DC(不驱动), 0x10=VDH(正脉冲), 0x20=VDL(负脉冲)。
 static const uint8_t uc8176_partial_lutc[44] = {
     0x00, 0x01, 0x20, 0x01, 0x00, 0x01,
 };
@@ -45,9 +45,17 @@ static const uint8_t uc8176_partial_lutww[42] = {
 static const uint8_t uc8176_partial_lutbw[42] = {
     0x20, 0x01, 0x20, 0x01, 0x00, 0x01,  // B→W: VDL 32 帧
 };
+#if defined(EPD_FW_SMALL)
 static const uint8_t uc8176_partial_lutwb[42] = {
-    0x10, 0x01, 0x20, 0x01, 0x00, 0x01,  // W→B: VDH 32 帧
+    0x10, 0x01, 0x20, 0x01, 0x00, 0x01,  // 小屏 UC8151 保持 W→B: VDH 32 帧
 };
+#else
+static const uint8_t uc8176_partial_lutwb[42] = {
+    // 4.2 UC8176 多相位试验: VDL 24 帧预驱动 → GND 8 帧放松 → VDH 48 帧写黑
+    // level=0x84: phase0=10(VDL), phase1=00(GND), phase2=01(VDH), phase3=00
+    0x84, 0x18, 0x08, 0x30, 0x00, 0x01,
+};
+#endif
 static const uint8_t uc8176_partial_lutbb[42] = {
     0x00, 0x01, 0x20, 0x01, 0x00, 0x01,
 };
