@@ -51,9 +51,10 @@ static const uint8_t uc8176_partial_lutwb[42] = {
 };
 #else
 static const uint8_t uc8176_partial_lutwb[42] = {
-    // 4.2 UC8176 多相位试验: VDL 24 帧预驱动 → GND 8 帧放松 → VDH 48 帧写黑
+    // 4.2 UC8176 多相位: 加长预驱动/放松以进一步压低红粒子, 再 48 帧 VDH 写黑
+    // VDL 64 帧预驱动 → GND 24 帧放松 → VDH 48 帧写黑
     // level=0x84: phase0=10(VDL), phase1=00(GND), phase2=01(VDH), phase3=00
-    0x84, 0x18, 0x08, 0x30, 0x00, 0x01,
+    0x84, 0x40, 0x18, 0x30, 0x00, 0x01,
 };
 #endif
 static const uint8_t uc8176_partial_lutbb[42] = {
