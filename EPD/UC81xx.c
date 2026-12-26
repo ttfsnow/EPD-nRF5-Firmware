@@ -51,15 +51,16 @@ static const uint8_t uc8176_partial_lutwb[42] = {
 };
 #else
 static const uint8_t uc8176_partial_lutbw[42] = {
-    // 4.2 UC8176 裁剪版多相位 B→W: 在 168 帧总时长预算内加强写白, 清残影/红褐
-    // VDH 24 帧预驱动 → GND 8 帧放松 → VDL 128 帧写白(总 160 帧)
+    // 4.2 UC8176 加速版多相位 B→W: 缩短预驱动/放松并压缩写白帧数, 加快旧笔画消除
+    // VDH 8 帧预驱动 → GND 8 帧放松 → VDL 96 帧写白(总 112 帧)
     // level=0x48: phase0=01(VDH), phase1=00(GND), phase2=10(VDL), phase3=00
-    0x48, 0x18, 0x08, 0x80, 0x00, 0x01,
+    0x48, 0x08, 0x08, 0x60, 0x00, 0x01,
 };
 static const uint8_t uc8176_partial_lutwb[42] = {
-    // 4.2 UC8176 裁剪版多相位 W→B: VDL 96 帧预驱动 → GND 24 帧放松 → VDH 48 帧写黑
+    // 4.2 UC8176 加速版多相位 W→B: 大幅缩短预驱动/放松, 让新笔画从第 120 帧提前到第 32 帧出现
+    // VDL 24 帧预驱动 → GND 8 帧放松 → VDH 48 帧写黑(总 80 帧)
     // level=0x84: phase0=10(VDL), phase1=00(GND), phase2=01(VDH), phase3=00
-    0x84, 0x60, 0x18, 0x30, 0x00, 0x01,
+    0x84, 0x18, 0x08, 0x30, 0x00, 0x01,
 };
 #endif
 static const uint8_t uc8176_partial_lutbb[42] = {
